@@ -88,6 +88,123 @@
           }
         ]
       }
+    },
+    "/projects/link": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Links the caller to the Project with this git remote URL, creating the Project if needed.",
+        "description": "Any form of the same remote URL resolves to one Project. Linking again is a no-op.",
+        "operationId": "link_project",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The linked Project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body or unrecognizable remote URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
+    "/projects/{project}/link": {
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Removes the caller's Link to a Project. Idempotent; ADRs already downloaded stay on the Mac.",
+        "operationId": "unlink_project",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The caller is no longer linked to the Project"
+          },
+          "401": {
+            "description": "Missing or invalid ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -140,6 +257,30 @@
           }
         }
       },
+      "LinkRequest": {
+        "type": "object",
+        "required": [
+          "remote_url"
+        ],
+        "properties": {
+          "remote_url": {
+            "type": "string",
+            "description": "The upstream git remote URL (SSH, HTTPS, with or without `.git`).",
+            "example": "git@github.com:Acme/Widgets.git"
+          }
+        }
+      },
+      "LinkResponse": {
+        "type": "object",
+        "required": [
+          "project"
+        ],
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/ProjectView"
+          }
+        }
+      },
       "ProjectView": {
         "type": "object",
         "description": "A Project as the Mac app sees it.",
@@ -150,11 +291,13 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-generated Project ID; use it in paths."
+            "description": "Server-generated Project ID; use it in paths.",
+            "example": "665f1c2e9b1e8a3d4c5b6a79"
           },
           "identifier": {
             "type": "string",
-            "description": "Normalized Project Identifier, `host/owner/repo`."
+            "description": "Normalized Project Identifier, `host/owner/repo`.",
+            "example": "github.com/acme/widgets"
           }
         }
       }
