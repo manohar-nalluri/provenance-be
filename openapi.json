@@ -162,7 +162,7 @@
           "adrs"
         ],
         "summary": "Creates the ADR, or updates it if the ADR ID already exists in the Project.",
-        "description": "Pending: every field is editable and Status may move to accepted or rejected.\nAccepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts` and\n`rules` may change. Concurrent writes: the last write wins.\n\n`spec`, when present and new or changed, must be the Spec ID of a Spec stored in the Project.\nEvery entry in `concepts` must be a Concept name or Alias of the Project's Concept Glossary\n(each is stored as its Concept's name, without duplicates), except tags the stored ADR already\nhas, which are kept as sent. An unchanged `spec` or tag stored unchecked by the Initial Upload\nis not re-checked.",
+        "description": "Pending: every field is editable and Status may move to accepted or rejected.\nAccepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts`,\n`rules` and `rule_checks` may change. Concurrent writes: the last write wins.\n\n`spec`, when present and new or changed, must be the Spec ID of a Spec stored in the Project.\nEvery entry in `concepts` must be a Concept name or Alias of the Project's Concept Glossary\n(each is stored as its Concept's name, without duplicates), except tags the stored ADR already\nhas, which are kept as sent. An unchanged `spec` or tag stored unchecked by the Initial Upload\nis not re-checked.",
         "operationId": "put_adr",
         "parameters": [
           {
@@ -962,6 +962,13 @@
             "type": "string",
             "description": "Markdown."
           },
+          "rule_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleCheck"
+            },
+            "description": "Patterns that find code breaking the Rules. Like `rules`, they may change on any status."
+          },
           "rules": {
             "type": "array",
             "items": {
@@ -1012,6 +1019,7 @@
           "affects",
           "concepts",
           "rules",
+          "rule_checks",
           "supersedes",
           "created_by",
           "updated_by",
@@ -1064,6 +1072,13 @@
             "type": "string",
             "description": "Server-generated ID of the Project the ADR belongs to.",
             "example": "665f1c2e9b1e8a3d4c5b6a79"
+          },
+          "rule_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleCheck"
+            },
+            "description": "Patterns that find code breaking the Rules, each Pending or Accepted on its own."
           },
           "rules": {
             "type": "array",
@@ -1153,6 +1168,13 @@
           "problem_statement": {
             "type": "string",
             "description": "Markdown."
+          },
+          "rule_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleCheck"
+            },
+            "description": "Rule Checks, stored as sent."
           },
           "rules": {
             "type": "array",
@@ -1473,6 +1495,51 @@
             "example": "github.com/acme/widgets"
           }
         }
+      },
+      "RuleCheck": {
+        "type": "object",
+        "description": "A pattern that finds code breaking one of the ADR's Rules. Stored as sent: the Mac app\nvalidates the pattern; the hub only carries it.",
+        "required": [
+          "rule",
+          "language",
+          "pattern",
+          "message",
+          "status"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "ast-grep language name.",
+            "example": "rust"
+          },
+          "message": {
+            "type": "string",
+            "example": "Money is never a float; use Cents."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "ast-grep pattern matching code that breaks the Rule.",
+            "example": "$A as f64"
+          },
+          "rule": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The Rule it enforces: its 1-based position in `rules`.",
+            "example": 1,
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/RuleCheckStatus"
+          }
+        }
+      },
+      "RuleCheckStatus": {
+        "type": "string",
+        "description": "Whether a Rule Check has been reviewed: Pending only warns, Accepted blocks.",
+        "enum": [
+          "pending",
+          "accepted"
+        ]
       },
       "SpecInput": {
         "type": "object",

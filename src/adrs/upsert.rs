@@ -13,7 +13,7 @@ use validator::Validate;
 
 use super::{
     citations,
-    model::{AdrDoc, AdrView, Status},
+    model::{AdrDoc, AdrView, RuleCheck, Status},
     rules, store,
 };
 use crate::{
@@ -50,6 +50,9 @@ pub struct AdrInput {
     pub concepts: Vec<String>,
     #[serde(default)]
     pub rules: Vec<String>,
+    /// Patterns that find code breaking the Rules. Like `rules`, they may change on any status.
+    #[serde(default)]
+    pub rule_checks: Vec<RuleCheck>,
     /// Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`. Optional;
     /// must name a Spec stored in the Project.
     #[serde(default)]
@@ -66,8 +69,8 @@ pub struct AdrInput {
 /// Creates the ADR, or updates it if the ADR ID already exists in the Project.
 ///
 /// Pending: every field is editable and Status may move to accepted or rejected.
-/// Accepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts` and
-/// `rules` may change. Concurrent writes: the last write wins.
+/// Accepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts`,
+/// `rules` and `rule_checks` may change. Concurrent writes: the last write wins.
 ///
 /// `spec`, when present and new or changed, must be the Spec ID of a Spec stored in the Project.
 /// Every entry in `concepts` must be a Concept name or Alias of the Project's Concept Glossary
@@ -102,6 +105,14 @@ async fn put_adr(
     input
         .validate()
         .map_err(|e| ApiError::InvalidBody(e.to_string()))?;
+    if let Some((i, problem)) = input
+        .rule_checks
+        .iter()
+        .enumerate()
+        .find_map(|(i, c)| c.problem().map(|p| (i, p)))
+    {
+        return Err(ApiError::InvalidBody(format!("rule_checks[{i}]: {problem}")));
+    }
     if adr_id.trim().is_empty() || adr_id.len() > 200 {
         return Err(ApiError::InvalidBody(
             "adr_id must be 1-200 characters".into(),
@@ -137,6 +148,7 @@ async fn put_adr(
         affects: input.affects,
         concepts,
         rules: input.rules,
+        rule_checks: input.rule_checks,
         spec: input.spec,
         supersedes: input.supersedes,
         superseded_by: existing.as_ref().and_then(|a| a.superseded_by.clone()),
