@@ -8,16 +8,22 @@ use crate::error::ApiError;
 
 /// Checks that `input` may be written over `existing` (or created, when `None`).
 pub fn check_write(
+    adr_id: &str,
     existing: Option<&super::model::AdrDoc>,
     input: &AdrInput,
 ) -> Result<(), ApiError> {
     match existing {
-        None => check_create(input),
+        None => check_create(adr_id, input),
         Some(stored) => check_update(stored, input),
     }
 }
 
-fn check_create(input: &AdrInput) -> Result<(), ApiError> {
+fn check_create(adr_id: &str, input: &AdrInput) -> Result<(), ApiError> {
+    if input.supersedes.iter().any(|target| target == adr_id) {
+        return Err(ApiError::InvalidSupersedeTarget(
+            "an ADR cannot Supersede itself".into(),
+        ));
+    }
     if input.superseded_by.is_some() {
         return Err(ApiError::SupersededByNotAllowed);
     }
@@ -31,6 +37,13 @@ fn check_update(stored: &super::model::AdrDoc, input: &AdrInput) -> Result<(), A
     // `superseded_by` is server-owned; echoing the stored value back is harmless.
     if input.superseded_by.is_some() && input.superseded_by != stored.superseded_by {
         return Err(ApiError::SupersededByNotAllowed);
+    }
+
+    // Supersede happens once, when the ADR is created.
+    if input.supersedes != stored.supersedes {
+        return Err(ApiError::InvalidSupersedeTarget(
+            "`supersedes` cannot change after the ADR is created".into(),
+        ));
     }
 
     if !status_change_allowed(stored.status, input.status) {

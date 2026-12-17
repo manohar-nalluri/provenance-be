@@ -1,4 +1,5 @@
-//! `PUT /projects/{project}/adrs/{adr_id}`: create or update one ADR under the write rules.
+//! `PUT /projects/{project}/adrs/{adr_id}`: create or update one ADR under the write rules,
+//! including Supersede.
 
 use axum::{
     Json,
@@ -50,7 +51,8 @@ pub struct AdrInput {
     /// Repo-relative path or URL of the linked Spec.
     #[serde(default)]
     pub spec: Option<String>,
-    /// ADR IDs this ADR Supersedes (Supersede is not available yet; must be empty).
+    /// ADR IDs this ADR Supersedes. Only honored when the ADR is created: every target must be an
+    /// Accepted ADR of the same Project; each becomes Superseded by this ADR, atomically.
     #[serde(default)]
     pub supersedes: Vec<String>,
     /// Server-owned. Rejected on create; on update it must be absent or equal the stored value.
@@ -78,14 +80,14 @@ pub struct AdrInput {
         (status = 401, description = "Missing or invalid ID token", body = ErrorResponse),
         (status = 403, description = "Not linked to the Project (`not_linked`), email not verified or domain not allowed", body = ErrorResponse),
         (status = 404, description = "Unknown Project (`project_not_found`)", body = ErrorResponse),
-        (status = 422, description = "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), or `superseded_by`", body = ErrorResponse),
+        (status = 422, description = "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), `superseded_by`, or Supersede target (`invalid_supersede_target`)", body = ErrorResponse),
     )
 )]
 async fn put_adr(
     State(state): State<AppState>,
     user: AuthUser,
     Path((project, adr_id)): Path<(String, String)>,
-    ApiJson(input): ApiJson<AdrInput>,
+    ApiJson(mut input): ApiJson<AdrInput>,
 ) -> Result<Json<AdrView>, ApiError> {
     let project_id = require_linked_project(&state, &user, &project).await?;
     input
@@ -96,15 +98,14 @@ async fn put_adr(
             "adr_id must be 1-200 characters".into(),
         ));
     }
-    // Supersede arrives with ticket 05; until then nothing may claim to Supersede.
-    if !input.supersedes.is_empty() {
-        return Err(ApiError::InvalidSupersedeTarget(
-            "Supersede is not supported yet".into(),
-        ));
-    }
+    // Repeated targets mean the same thing as one.
+    let mut seen = std::collections::HashSet::new();
+    input
+        .supersedes
+        .retain(|target| seen.insert(target.clone()));
 
     let existing = store::find(&state.db, project_id, &adr_id).await?;
-    rules::check_write(existing.as_ref(), &input)?;
+    rules::check_write(&adr_id, existing.as_ref(), &input)?;
 
     let now = bson::DateTime::now();
     let adr = AdrDoc {
@@ -129,6 +130,10 @@ async fn put_adr(
         created_at: existing.as_ref().map_or(now, |a| a.created_at),
         updated_at: now,
     };
-    store::save(&state.db, &adr).await?;
+    if existing.is_none() && !adr.supersedes.is_empty() {
+        store::save_superseding(&state.db, &adr, &adr.supersedes).await?;
+    } else {
+        store::save(&state.db, &adr).await?;
+    }
     Ok(Json(adr.into()))
 }
