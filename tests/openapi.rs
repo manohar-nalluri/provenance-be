@@ -30,3 +30,14 @@ fn openapi_should_document_shared_error_body() {
 
     assert!(spec["components"]["schemas"]["ErrorResponse"].is_object());
 }
+
+#[test]
+fn openapi_should_describe_the_spec_endpoints() {
+    let spec: Value = serde_json::to_value(provenance_be::app::openapi()).expect("serialize");
+
+    let one = &spec["paths"]["/projects/{project}/specs/{spec_id}"];
+    assert!(one["put"]["responses"]["409"].is_object());
+    assert!(one["get"].is_object());
+    assert!(spec["paths"]["/projects/{project}/specs"]["get"].is_object());
+    assert!(spec["components"]["schemas"]["SpecView"].is_object());
+}

@@ -45,6 +45,18 @@ pub enum ApiError {
     InvalidSince(String),
     #[error("not a recognizable git remote URL (expected host/owner/repo): {0}")]
     InvalidRemoteUrl(String),
+    #[error(
+        "not a Spec ID (expected <8 lowercase hex>_Spec_<3+ digits>_<kebab-case name>, at most 200 characters): {0}"
+    )]
+    InvalidSpecId(String),
+    #[error("a Spec title must be 1-500 characters")]
+    InvalidSpecTitle,
+    #[error("a Spec's content must be 1 byte to 1 MiB")]
+    InvalidSpecContent,
+    #[error("the Spec does not exist in this Project")]
+    SpecNotFound,
+    #[error("a different Spec already has Spec ID `{0}`; Specs are never changed")]
+    SpecConflict(String),
     #[error("internal error")]
     Internal(String),
 }
@@ -76,8 +88,12 @@ pub struct ErrorDetail {
 impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::RouteNotFound | Self::ProjectNotFound => StatusCode::NOT_FOUND,
-            Self::MissingToken | Self::InvalidToken | Self::TokenExpired => StatusCode::UNAUTHORIZED,
+            Self::RouteNotFound | Self::ProjectNotFound | Self::SpecNotFound => {
+                StatusCode::NOT_FOUND
+            }
+            Self::MissingToken | Self::InvalidToken | Self::TokenExpired => {
+                StatusCode::UNAUTHORIZED
+            }
             Self::EmailNotVerified | Self::DomainNotAllowed | Self::NotLinked => {
                 StatusCode::FORBIDDEN
             }
@@ -88,7 +104,11 @@ impl ApiError {
             | Self::InvalidSupersedeTarget(_)
             | Self::InvalidBody(_)
             | Self::InvalidSince(_)
-            | Self::InvalidRemoteUrl(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            | Self::InvalidRemoteUrl(_)
+            | Self::InvalidSpecId(_)
+            | Self::InvalidSpecTitle
+            | Self::InvalidSpecContent => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::SpecConflict(_) => StatusCode::CONFLICT,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -111,6 +131,11 @@ impl ApiError {
             Self::InvalidBody(_) => "invalid_body",
             Self::InvalidSince(_) => "invalid_since",
             Self::InvalidRemoteUrl(_) => "invalid_remote_url",
+            Self::InvalidSpecId(_) => "invalid_spec_id",
+            Self::InvalidSpecTitle => "invalid_spec_title",
+            Self::InvalidSpecContent => "invalid_spec_content",
+            Self::SpecNotFound => "spec_not_found",
+            Self::SpecConflict(_) => "spec_conflict",
             Self::Internal(_) => "internal_error",
         }
     }

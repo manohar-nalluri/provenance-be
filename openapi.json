@@ -397,6 +397,266 @@
         ]
       }
     },
+    "/projects/{project}/specs": {
+      "get": {
+        "tags": [
+          "specs"
+        ],
+        "summary": "Lists every Spec of the Project, ordered by Spec ID.",
+        "operationId": "list_specs",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Project's Specs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpecView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Project (`project_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
+    "/projects/{project}/specs/{spec_id}": {
+      "get": {
+        "tags": [
+          "specs"
+        ],
+        "summary": "Returns one Spec of the Project.",
+        "operationId": "get_spec",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "spec_id",
+            "in": "path",
+            "description": "Spec ID, e.g. 3fa9c2d1_Spec_004_tax-rounding",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Spec",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Project (`project_not_found`) or Spec (`spec_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "specs"
+        ],
+        "summary": "Uploads a Spec. Specs are never changed once created.",
+        "operationId": "put_spec",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "spec_id",
+            "in": "path",
+            "description": "Spec ID minted by the Mac app, e.g. 3fa9c2d1_Spec_004_tax-rounding",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpecInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A Spec with this ID and identical title and content already exists (safe retry); returns it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The Spec was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Project (`project_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A Spec with this ID exists with a different title or content (`spec_conflict`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body (`invalid_body`), Spec ID (`invalid_spec_id`), title (`invalid_spec_title`) or content (`invalid_spec_content`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
     "/sync": {
       "get": {
         "tags": [
@@ -834,6 +1094,68 @@
             "type": "string",
             "description": "Normalized Project Identifier, `host/owner/repo`.",
             "example": "github.com/acme/widgets"
+          }
+        }
+      },
+      "SpecInput": {
+        "type": "object",
+        "description": "A Spec as uploaded by the Mac app. The Spec ID comes from the path.",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Markdown; 1 byte to 1 MiB."
+          },
+          "title": {
+            "type": "string",
+            "description": "1-500 characters."
+          }
+        }
+      },
+      "SpecView": {
+        "type": "object",
+        "description": "A Spec as the Mac app sees it.",
+        "required": [
+          "project_id",
+          "spec_id",
+          "title",
+          "content",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Server-generated ID of the Project the Spec belongs to.",
+            "example": "665f1c2e9b1e8a3d4c5b6a79"
+          },
+          "spec_id": {
+            "type": "string",
+            "description": "Chosen by the Mac app; unique within the Project.",
+            "example": "3fa9c2d1_Spec_004_tax-rounding"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Equals `created_at`: Specs are never changed."
           }
         }
       },
