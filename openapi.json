@@ -408,14 +408,11 @@
         "parameters": [
           {
             "name": "since",
-            "in": "path",
+            "in": "query",
             "description": "`synced_at` from the previous Sync (RFC 3339, UTC). Omit for a full download.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "example": "2026-01-01T12:00:00Z"
           }

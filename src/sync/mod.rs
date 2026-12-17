@@ -28,6 +28,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct SyncParams {
     /// `synced_at` from the previous Sync (RFC 3339, UTC). Omit for a full download.
     #[param(example = "2026-01-01T12:00:00Z")]
