@@ -15,5 +15,6 @@ pub async fn ensure_indexes(db: &Database) -> Result<(), mongodb::error::Error> 
     crate::users::ensure_indexes(db).await?;
     crate::projects::ensure_indexes(db).await?;
     crate::adrs::ensure_indexes(db).await?;
+    crate::concepts::ensure_indexes(db).await?;
     Ok(())
 }
