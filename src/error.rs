@@ -66,6 +66,12 @@ pub enum ApiError {
     InvalidAlias(String),
     #[error("a Concept may have at most {} Aliases", crate::concepts::MAX_ALIASES)]
     TooManyAliases,
+    /// The Initial Upload checked the Alias limit, but a concurrent write used it up first.
+    #[error(
+        "a concurrent write took a Concept to {} Aliases; earlier writes of this request stay",
+        crate::concepts::MAX_ALIASES
+    )]
+    AliasLimitRaced,
     #[error("`{key}` is already a name or Alias of the Concept `{concept}`")]
     AliasTaken { key: String, concept: String },
     #[error("not a Concept or Alias in this Project's Concept Glossary: {}", .0.join(", "))]
@@ -132,7 +138,9 @@ impl ApiError {
             | Self::InvalidAlias(_)
             | Self::TooManyAliases
             | Self::UnknownConcept(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::SpecConflict(_) | Self::AliasTaken { .. } => StatusCode::CONFLICT,
+            Self::SpecConflict(_) | Self::AliasTaken { .. } | Self::AliasLimitRaced => {
+                StatusCode::CONFLICT
+            }
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -164,6 +172,7 @@ impl ApiError {
             Self::InvalidAlias(_) => "invalid_alias",
             Self::TooManyAliases => "too_many_aliases",
             Self::AliasTaken { .. } => "alias_taken",
+            Self::AliasLimitRaced => "alias_limit_raced",
             Self::UnknownConcept(_) => "unknown_concept",
             Self::Internal(_) => "internal_error",
         }

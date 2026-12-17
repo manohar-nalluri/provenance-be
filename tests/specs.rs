@@ -340,3 +340,16 @@ async fn concurrent_identical_uploads_should_create_one_spec_and_both_succeed() 
     statuses.sort();
     assert_eq!(statuses, [StatusCode::OK, StatusCode::CREATED]);
 }
+
+#[tokio::test]
+async fn a_one_mib_spec_should_fit_in_the_request_even_after_json_escaping() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM, REMOTE).await;
+    // Every `"` doubles in JSON: the body is over 2 MiB, axum's default limit.
+    let content = "\"".repeat(1024 * 1024);
+
+    let (status, body) =
+        put_spec(&app, SAM, &project, SPEC_ID, spec("Tax rounding", &content)).await;
+
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}

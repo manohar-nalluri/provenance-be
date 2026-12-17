@@ -643,3 +643,141 @@ async fn bulk_with_a_duplicate_adr_after_valid_specs_and_concepts_should_422_and
     )
     .await;
 }
+
+async fn put_adr(app: &TestApp, project: &str, adr_id: &str, body: Value) -> (StatusCode, Value) {
+    app.request(
+        Method::PUT,
+        &format!("/projects/{project}/adrs/{adr_id}"),
+        Some(&token_for(SAM)),
+        Some(body),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn accepted_adr_uploaded_with_an_unchecked_spec_should_stay_updatable_by_put() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    // A path-style spec (not a Spec ID) and a well-formed Spec ID the Project lacks.
+    for (adr_id, spec) in [("A_001", "specs/tax.md"), ("A_002", SPEC_ID)] {
+        let uploaded = with(
+            adr(adr_id, "accepted"),
+            json!({ "spec": spec, "concepts": [] }),
+        );
+        let (status, _) = bulk(&app, SAM, &project, json!([uploaded.clone()])).await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, body) = put_adr(
+            &app,
+            &project,
+            adr_id,
+            with(uploaded, json!({ "rules": ["a new rule"] })),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["spec"], spec);
+        assert_eq!(body["rules"], json!(["a new rule"]));
+    }
+}
+
+#[tokio::test]
+async fn concept_tags_uploaded_unchecked_should_pass_a_later_put_while_new_tags_are_checked() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    put_concept(&app, &project, "Tax Rounding", json!(["rounding"])).await;
+    let uploaded = with(
+        adr("A_001", "accepted"),
+        json!({ "spec": null, "concepts": ["never defined", "ROUNDING"] }),
+    );
+    let (status, _) = bulk(&app, SAM, &project, json!([uploaded.clone()])).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, body) = put_adr(
+        &app,
+        &project,
+        "A_001",
+        with(
+            uploaded.clone(),
+            json!({ "concepts": ["Never  Defined", "ROUNDING", "brand new"] }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "unknown_concept");
+    assert_eq!(body["error"]["details"]["unknown"], json!(["brand new"]));
+
+    let (status, body) = put_adr(
+        &app,
+        &project,
+        "A_001",
+        with(uploaded, json!({ "rules": ["a new rule"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["concepts"], json!(["never defined", "Tax Rounding"]));
+}
+
+#[tokio::test]
+async fn bulk_taking_a_stored_concept_past_fifty_aliases_should_422_and_write_nothing() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    let fifty: Vec<String> = (0..50).map(|i| format!("alias {i}")).collect();
+    put_concept(&app, &project, "Tax Rounding", json!(fifty)).await;
+    let before = concepts(&app, SAM, &project).await;
+
+    let (status, body) = upload(
+        &app,
+        SAM,
+        &project,
+        json!({
+            "specs": [spec(SPEC_ID, "# Tax rounding")],
+            "concepts": [
+                concept("Storage", json!([])),
+                concept("tax rounding", json!(["alias 0", "one too many"])),
+            ],
+            "adrs": [citing_adr()],
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "too_many_aliases");
+    assert!(specs(&app, SAM, &project).await.is_empty());
+    assert_eq!(concepts(&app, SAM, &project).await, before);
+    assert!(stored(&app, SAM).await.is_empty());
+}
+
+#[tokio::test]
+async fn bulk_resending_a_concepts_existing_fifty_aliases_should_succeed() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    let fifty: Vec<String> = (0..50).map(|i| format!("alias {i}")).collect();
+    put_concept(&app, &project, "Tax Rounding", json!(fifty)).await;
+
+    let (status, body) = upload(
+        &app,
+        SAM,
+        &project,
+        json!({ "concepts": [concept("Tax Rounding", json!(fifty))] }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn bulk_should_accept_several_one_mib_specs_in_one_request() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    // JSON-escaped, each Spec is 2 MiB: well past axum's default 2 MiB body limit in total.
+    let content = "\"".repeat(1024 * 1024);
+    let specs_sent: Vec<Value> = (1..=4)
+        .map(|i| spec(&format!("3fa9c2d1_Spec_00{i}_big"), &content))
+        .collect();
+
+    let (status, body) = upload(&app, SAM, &project, json!({ "specs": specs_sent })).await;
+
+    assert_eq!(status, StatusCode::OK, "{}", body["error"]);
+    assert_eq!(specs(&app, SAM, &project).await.len(), 4);
+}

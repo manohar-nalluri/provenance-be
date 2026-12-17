@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, Path, State},
 };
 use mongodb::{
     Database,
@@ -31,8 +31,13 @@ use crate::{
     state::AppState,
 };
 
+/// Largest Initial Upload request body: many Specs of up to 1 MiB each, JSON-escaped.
+pub const MAX_BODY_BYTES: usize = 64 * 1024 * 1024;
+
 pub fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(bulk_upload))
+    OpenApiRouter::new()
+        .routes(routes!(bulk_upload))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
 /// A Project's existing history. Every list may be omitted.
@@ -89,6 +94,10 @@ pub struct BulkResponse {
 /// trusted: no ADR write rules apply, and an ADR's Spec and Concept tags are not checked.
 /// Not transactional: a 409 leaves the writes before it in place; every write is idempotent,
 /// so fix the request and resend it.
+///
+/// The request body may be at most 64 MiB (larger bodies get 413), and the whole request must
+/// finish within the server's 30 s request timeout (408 otherwise); split a larger history
+/// into several Initial Uploads.
 #[utoipa::path(
     post,
     path = "/projects/{project}/bulk",
@@ -101,8 +110,8 @@ pub struct BulkResponse {
         (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Not linked to the Project (`not_linked`), email not verified or domain not allowed", body = ErrorResponse),
         (status = 404, description = "Unknown Project (`project_not_found`)", body = ErrorResponse),
-        (status = 409, description = "A Concept's name or Alias belongs to another Concept (`alias_taken`); Specs and Concepts written before it stay, no ADR is written", body = ErrorResponse),
-        (status = 422, description = "Nothing is stored. Invalid body, empty or over-long ADR ID or title, or a Spec ID, ADR ID, Concept name or Alias repeated within the request (`invalid_body`); Spec ID (`invalid_spec_id`), title (`invalid_spec_title`) or content (`invalid_spec_content`); Concept name (`invalid_concept_name`) or Alias (`invalid_alias`) outside 1-100 characters after normalization, or more than 50 Aliases (`too_many_aliases`)", body = ErrorResponse),
+        (status = 409, description = "A Concept's name or Alias belongs to another Concept (`alias_taken`), or a concurrent write took a Concept to 50 Aliases after the request was checked (`alias_limit_raced`); Specs and Concepts written before it stay, no ADR is written", body = ErrorResponse),
+        (status = 422, description = "Nothing is stored. Invalid body, empty or over-long ADR ID or title, or a Spec ID, ADR ID, Concept name or Alias repeated within the request (`invalid_body`); Spec ID (`invalid_spec_id`), title (`invalid_spec_title`) or content (`invalid_spec_content`); Concept name (`invalid_concept_name`) or Alias (`invalid_alias`) outside 1-100 characters after normalization, or more than 50 Aliases on a Concept counting the Aliases it already has (`too_many_aliases`)", body = ErrorResponse),
     )
 )]
 async fn bulk_upload(
@@ -115,12 +124,19 @@ async fn bulk_upload(
     validate_specs(&request.specs)?;
     let concept_inputs = validate_concepts(&request.concepts)?;
     adrs::bulk::validate(&request.adrs)?;
+    concepts::check_alias_limits(&state.db, project_id, &concept_inputs).await?;
 
     let specs = store_specs(&state.db, project_id, &user.email, request.specs).await?;
     let mut concepts = Vec::with_capacity(concept_inputs.len());
     for input in &concept_inputs {
         let (MergeOutcome::Created(c) | MergeOutcome::Merged(c) | MergeOutcome::Unchanged(c)) =
-            concepts::merge(&state.db, project_id, input, &user.email).await?;
+            concepts::merge(&state.db, project_id, input, &user.email)
+                .await
+                .map_err(|err| match err {
+                    // Checked before any write: only a concurrent writer can get here.
+                    ApiError::TooManyAliases => ApiError::AliasLimitRaced,
+                    err => err,
+                })?;
         concepts.push(c.into());
     }
     let adrs = adrs::bulk::store_all(&state.db, project_id, &user.email, request.adrs).await?;

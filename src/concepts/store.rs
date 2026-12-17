@@ -116,6 +116,34 @@ impl ConceptInput {
     }
 }
 
+/// Checks, with one read of the Project's Concepts, that merging every input keeps each Concept
+/// within `MAX_ALIASES`: a new Concept counts its own Aliases, an existing one its stored Aliases
+/// plus the input's Aliases it lacks. 422 `too_many_aliases` on violation. Writers racing after
+/// this check are caught by `merge`.
+pub async fn check_alias_limits(
+    db: &Database,
+    project_id: ObjectId,
+    inputs: &[ConceptInput],
+) -> Result<(), ApiError> {
+    if inputs.is_empty() {
+        return Ok(());
+    }
+    let stored = list_for_project(db, project_id).await?;
+    for input in inputs {
+        let existing = stored.iter().find(|c| c.keys[0] == input.name_key);
+        let new = input
+            .aliases
+            .iter()
+            .filter(|(_, key)| existing.is_none_or(|c| !c.keys.contains(key)))
+            .count();
+        let total = existing.map_or(0, |c| c.aliases.len()) + new;
+        if total > MAX_ALIASES {
+            return Err(ApiError::TooManyAliases);
+        }
+    }
+    Ok(())
+}
+
 fn check_length(key: &str) -> Result<(), String> {
     let chars = key.chars().count();
     if chars == 0 || chars > MAX_NAME_CHARS {

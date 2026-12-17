@@ -69,9 +69,11 @@ pub struct AdrInput {
 /// Accepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts` and
 /// `rules` may change. Concurrent writes: the last write wins.
 ///
-/// `spec`, when present, must be the Spec ID of a Spec stored in the Project. Every entry in
-/// `concepts` must be a Concept name or Alias of the Project's Concept Glossary; each is stored
-/// as its Concept's name, without duplicates.
+/// `spec`, when present and new or changed, must be the Spec ID of a Spec stored in the Project.
+/// Every entry in `concepts` must be a Concept name or Alias of the Project's Concept Glossary
+/// (each is stored as its Concept's name, without duplicates), except tags the stored ADR already
+/// has, which are kept as sent. An unchanged `spec` or tag stored unchecked by the Initial Upload
+/// is not re-checked.
 #[utoipa::path(
     put,
     path = "/projects/{project}/adrs/{adr_id}",
@@ -113,8 +115,14 @@ async fn put_adr(
 
     let existing = store::find(&state.db, project_id, &adr_id).await?;
     rules::check_write(&adr_id, existing.as_ref(), &input)?;
-    citations::check_spec(&state.db, project_id, input.spec.as_deref()).await?;
-    let concepts = citations::canonical_concepts(&state.db, project_id, &input.concepts).await?;
+    // A Spec stored unchecked by the Initial Upload stays as it is; only a new or changed one
+    // must name a Spec of the Project.
+    if existing.as_ref().is_none_or(|a| a.spec != input.spec) {
+        citations::check_spec(&state.db, project_id, input.spec.as_deref()).await?;
+    }
+    let stored_tags = existing.as_ref().map_or(&[][..], |a| a.concepts.as_slice());
+    let concepts =
+        citations::canonical_concepts(&state.db, project_id, &input.concepts, stored_tags).await?;
 
     let now = bson::DateTime::now();
     let adr = AdrDoc {

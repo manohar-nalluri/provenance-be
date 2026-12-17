@@ -22,7 +22,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 pub use model::{ConceptDoc, ConceptView, MAX_ALIASES, MAX_NAME_CHARS, display_form, normalize};
 pub use store::{
-    CONCEPTS, ConceptInput, MergeOutcome, ensure_indexes, list_for_project, merge, resolve,
+    CONCEPTS, ConceptInput, MergeOutcome, check_alias_limits, ensure_indexes, list_for_project,
+    merge, resolve,
 };
 
 use crate::{

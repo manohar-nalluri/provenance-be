@@ -2,7 +2,7 @@
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, Path, State},
     http::StatusCode,
 };
 use mongodb::bson;
@@ -26,9 +26,14 @@ use crate::{
 const MAX_TITLE_CHARS: usize = 500;
 const MAX_CONTENT_BYTES: usize = 1024 * 1024;
 
+/// Largest Spec request body: a 1 MiB Spec still fits after JSON escaping (every `"` or `\`
+/// doubles), above axum's default 2 MiB.
+const MAX_BODY_BYTES: usize = 4 * 1024 * 1024;
+
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(put_spec, get_spec))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .routes(routes!(list_specs))
 }
 
@@ -55,7 +60,8 @@ pub fn validate(spec_id: &str, title: &str, content: &str) -> Result<(), ApiErro
     Ok(())
 }
 
-/// Uploads a Spec. Specs are never changed once created.
+/// Uploads a Spec. Specs are never changed once created. The request body may be at most
+/// 4 MiB (larger bodies get 413), enough for 1 MiB of content after JSON escaping.
 #[utoipa::path(
     put,
     path = "/projects/{project}/specs/{spec_id}",

@@ -162,7 +162,7 @@
           "adrs"
         ],
         "summary": "Creates the ADR, or updates it if the ADR ID already exists in the Project.",
-        "description": "Pending: every field is editable and Status may move to accepted or rejected.\nAccepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts` and\n`rules` may change. Concurrent writes: the last write wins.\n\n`spec`, when present, must be the Spec ID of a Spec stored in the Project. Every entry in\n`concepts` must be a Concept name or Alias of the Project's Concept Glossary; each is stored\nas its Concept's name, without duplicates.",
+        "description": "Pending: every field is editable and Status may move to accepted or rejected.\nAccepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts` and\n`rules` may change. Concurrent writes: the last write wins.\n\n`spec`, when present and new or changed, must be the Spec ID of a Spec stored in the Project.\nEvery entry in `concepts` must be a Concept name or Alias of the Project's Concept Glossary\n(each is stored as its Concept's name, without duplicates), except tags the stored ADR already\nhas, which are kept as sent. An unchanged `spec` or tag stored unchecked by the Initial Upload\nis not re-checked.",
         "operationId": "put_adr",
         "parameters": [
           {
@@ -259,7 +259,7 @@
           "bulk"
         ],
         "summary": "Initial Upload: stores a Project's Specs, Concepts and ADRs in one request.",
-        "description": "The whole request is validated first; any failure is a 422 and nothing is stored. Then\nSpecs are written (overwriting by Spec ID), then Concepts (merged into the Concept with the\nsame normalized name), then ADRs (overwriting by ADR ID, exactly as sent). The client is\ntrusted: no ADR write rules apply, and an ADR's Spec and Concept tags are not checked.\nNot transactional: a 409 leaves the writes before it in place; every write is idempotent,\nso fix the request and resend it.",
+        "description": "The whole request is validated first; any failure is a 422 and nothing is stored. Then\nSpecs are written (overwriting by Spec ID), then Concepts (merged into the Concept with the\nsame normalized name), then ADRs (overwriting by ADR ID, exactly as sent). The client is\ntrusted: no ADR write rules apply, and an ADR's Spec and Concept tags are not checked.\nNot transactional: a 409 leaves the writes before it in place; every write is idempotent,\nso fix the request and resend it.\n\nThe request body may be at most 64 MiB (larger bodies get 413), and the whole request must\nfinish within the server's 30 s request timeout (408 otherwise); split a larger history\ninto several Initial Uploads.",
         "operationId": "bulk_upload",
         "parameters": [
           {
@@ -324,7 +324,7 @@
             }
           },
           "409": {
-            "description": "A Concept's name or Alias belongs to another Concept (`alias_taken`); Specs and Concepts written before it stay, no ADR is written",
+            "description": "A Concept's name or Alias belongs to another Concept (`alias_taken`), or a concurrent write took a Concept to 50 Aliases after the request was checked (`alias_limit_raced`); Specs and Concepts written before it stay, no ADR is written",
             "content": {
               "application/json": {
                 "schema": {
@@ -334,7 +334,7 @@
             }
           },
           "422": {
-            "description": "Nothing is stored. Invalid body, empty or over-long ADR ID or title, or a Spec ID, ADR ID, Concept name or Alias repeated within the request (`invalid_body`); Spec ID (`invalid_spec_id`), title (`invalid_spec_title`) or content (`invalid_spec_content`); Concept name (`invalid_concept_name`) or Alias (`invalid_alias`) outside 1-100 characters after normalization, or more than 50 Aliases (`too_many_aliases`)",
+            "description": "Nothing is stored. Invalid body, empty or over-long ADR ID or title, or a Spec ID, ADR ID, Concept name or Alias repeated within the request (`invalid_body`); Spec ID (`invalid_spec_id`), title (`invalid_spec_title`) or content (`invalid_spec_content`); Concept name (`invalid_concept_name`) or Alias (`invalid_alias`) outside 1-100 characters after normalization, or more than 50 Aliases on a Concept counting the Aliases it already has (`too_many_aliases`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -737,7 +737,7 @@
         "tags": [
           "specs"
         ],
-        "summary": "Uploads a Spec. Specs are never changed once created.",
+        "summary": "Uploads a Spec. Specs are never changed once created. The request body may be at most\n4 MiB (larger bodies get 413), enough for 1 MiB of content after JSON escaping.",
         "operationId": "put_spec",
         "parameters": [
           {
