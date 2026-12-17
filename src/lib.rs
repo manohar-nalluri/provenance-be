@@ -12,6 +12,7 @@ pub mod extract;
 pub mod health;
 pub mod openapi;
 pub mod projects;
+pub mod seed;
 pub mod specs;
 pub mod state;
 pub mod sync;

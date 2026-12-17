@@ -18,7 +18,7 @@ mod upsert;
 
 pub use bulk::BulkAdrInput;
 pub use model::{AdrDoc, AdrView, Status};
-pub use store::{ADRS, ensure_indexes, list_for_project};
+pub use store::{ADRS, ensure_indexes, list_for_project, save};
 
 use utoipa_axum::router::OpenApiRouter;
 
