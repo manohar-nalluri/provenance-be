@@ -1,0 +1,104 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Provenance API",
+    "description": "Stores and syncs the ADRs that teams record, per Project.",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Reports that the server is up and whether MongoDB is reachable.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Server and MongoDB are up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "MongoDB is unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable code, e.g. `not_linked`.",
+            "example": "not_linked"
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable explanation."
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Body of every error response.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "mongo"
+        ],
+        "properties": {
+          "mongo": {
+            "type": "boolean",
+            "description": "Whether MongoDB answered a ping."
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok` when everything is reachable, `degraded` otherwise.",
+            "example": "ok"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "google_id_token": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Google ID token of the signed-in User"
+      }
+    }
+  }
+}

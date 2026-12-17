@@ -1,0 +1,32 @@
+//! Fails when the generated OpenAPI document differs from the committed `openapi.json`.
+//! Regenerate with: `cargo run --bin gen-openapi`
+
+use serde_json::Value;
+
+#[test]
+fn generated_openapi_should_match_committed_snapshot() {
+    let generated: Value = serde_json::to_value(provenance_be::app::openapi()).expect("serialize");
+    let committed: Value = serde_json::from_str(include_str!("../openapi.json"))
+        .expect("openapi.json must be valid JSON");
+
+    assert_eq!(
+        generated, committed,
+        "openapi.json is stale; regenerate it with `cargo run --bin gen-openapi`"
+    );
+}
+
+#[test]
+fn openapi_should_declare_bearer_security_scheme() {
+    let spec: Value = serde_json::to_value(provenance_be::app::openapi()).expect("serialize");
+
+    let scheme = &spec["components"]["securitySchemes"]["google_id_token"];
+    assert_eq!(scheme["type"], "http");
+    assert_eq!(scheme["scheme"], "bearer");
+}
+
+#[test]
+fn openapi_should_document_shared_error_body() {
+    let spec: Value = serde_json::to_value(provenance_be::app::openapi()).expect("serialize");
+
+    assert!(spec["components"]["schemas"]["ErrorResponse"].is_object());
+}
