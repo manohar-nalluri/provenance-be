@@ -347,6 +347,193 @@
         ]
       }
     },
+    "/projects/{project}/concepts": {
+      "get": {
+        "tags": [
+          "concepts"
+        ],
+        "summary": "Lists the Project's Concept Glossary: every Concept with its Aliases.",
+        "operationId": "list_concepts",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every Concept of the Project, ordered by normalized name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConceptView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Project (`project_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
+    "/projects/{project}/concepts/{concept}": {
+      "put": {
+        "tags": [
+          "concepts"
+        ],
+        "summary": "Creates a Concept, or adds Aliases to the Concept with the same name.",
+        "description": "Names and Aliases are compared after normalization (trim, collapse whitespace, lowercase),\nso `Tax  rounding` names the Concept `Tax Rounding`. A Concept keeps the display name it was\ncreated with. A name or Alias that belongs to a different Concept is refused with 409\n`alias_taken` (its `details` give the `key` and the owning `concept`) and nothing is written.\nA request that adds nothing new is a 200 and leaves `updated_by`/`updated_at` alone.",
+        "operationId": "put_concept",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "concept",
+            "in": "path",
+            "description": "URL-encoded Concept name, e.g. Tax%20Rounding",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The Concept existed; it now has every requested Alias",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The Concept was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Project (`project_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A name or Alias belongs to another Concept (`alias_taken`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body (`invalid_body`), name (`invalid_concept_name`) or Alias (`invalid_alias`) outside 1-100 characters after normalization, or more than 50 Aliases (`too_many_aliases`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
     "/projects/{project}/link": {
       "delete": {
         "tags": [
@@ -997,6 +1184,66 @@
           }
         }
       },
+      "ConceptRequest": {
+        "type": "object",
+        "description": "Aliases to give the Concept named in the path.",
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other names for the Concept. Ones it already has are ignored."
+          }
+        }
+      },
+      "ConceptView": {
+        "type": "object",
+        "description": "A Concept as the Mac app sees it.",
+        "required": [
+          "project_id",
+          "concept",
+          "aliases",
+          "created_by",
+          "updated_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other names that resolve to this Concept."
+          },
+          "concept": {
+            "type": "string",
+            "description": "Display name, as first created. Never renamed.",
+            "example": "Tax Rounding"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Server-generated ID of the Project the Concept belongs to.",
+            "example": "665f1c2e9b1e8a3d4c5b6a79"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "Who last added Aliases (the creator until then)."
+          }
+        }
+      },
       "ErrorDetail": {
         "type": "object",
         "required": [
@@ -1008,6 +1255,13 @@
             "type": "string",
             "description": "Stable machine-readable code, e.g. `not_linked`.",
             "example": "not_linked"
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Machine-readable specifics, present only for some codes. `alias_taken`:\n`{\"key\": \"<normalized name or Alias>\", \"concept\": \"<display name of the owning Concept>\"}`."
           },
           "message": {
             "type": "string",

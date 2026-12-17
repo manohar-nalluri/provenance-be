@@ -57,6 +57,14 @@ pub enum ApiError {
     SpecNotFound,
     #[error("a different Spec already has Spec ID `{0}`; Specs are never changed")]
     SpecConflict(String),
+    #[error("invalid Concept name: {0}")]
+    InvalidConceptName(String),
+    #[error("invalid Alias: {0}")]
+    InvalidAlias(String),
+    #[error("a Concept may have at most {} Aliases", crate::concepts::MAX_ALIASES)]
+    TooManyAliases,
+    #[error("`{key}` is already a name or Alias of the Concept `{concept}`")]
+    AliasTaken { key: String, concept: String },
     #[error("internal error")]
     Internal(String),
 }
@@ -83,6 +91,11 @@ pub struct ErrorDetail {
     pub code: String,
     /// Human-readable explanation.
     pub message: String,
+    /// Machine-readable specifics, present only for some codes. `alias_taken`:
+    /// `{"key": "<normalized name or Alias>", "concept": "<display name of the owning Concept>"}`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub details: Option<serde_json::Value>,
 }
 
 impl ApiError {
@@ -107,8 +120,11 @@ impl ApiError {
             | Self::InvalidRemoteUrl(_)
             | Self::InvalidSpecId(_)
             | Self::InvalidSpecTitle
-            | Self::InvalidSpecContent => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::SpecConflict(_) => StatusCode::CONFLICT,
+            | Self::InvalidSpecContent
+            | Self::InvalidConceptName(_)
+            | Self::InvalidAlias(_)
+            | Self::TooManyAliases => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::SpecConflict(_) | Self::AliasTaken { .. } => StatusCode::CONFLICT,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -136,7 +152,23 @@ impl ApiError {
             Self::InvalidSpecContent => "invalid_spec_content",
             Self::SpecNotFound => "spec_not_found",
             Self::SpecConflict(_) => "spec_conflict",
+            Self::InvalidConceptName(_) => "invalid_concept_name",
+            Self::InvalidAlias(_) => "invalid_alias",
+            Self::TooManyAliases => "too_many_aliases",
+            Self::AliasTaken { .. } => "alias_taken",
             Self::Internal(_) => "internal_error",
+        }
+    }
+}
+
+impl ApiError {
+    /// Machine-readable specifics for the codes that have them.
+    pub fn details(&self) -> Option<serde_json::Value> {
+        match self {
+            Self::AliasTaken { key, concept } => {
+                Some(serde_json::json!({ "key": key, "concept": concept }))
+            }
+            _ => None,
         }
     }
 }
@@ -151,6 +183,7 @@ impl IntoResponse for ApiError {
             error: ErrorDetail {
                 code: self.code().to_owned(),
                 message: self.to_string(),
+                details: self.details(),
             },
         };
         (self.status(), Json(body)).into_response()

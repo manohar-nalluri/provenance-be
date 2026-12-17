@@ -3,6 +3,7 @@
 pub mod adrs;
 pub mod app;
 pub mod auth;
+pub mod concepts;
 pub mod config;
 pub mod db;
 pub mod error;
