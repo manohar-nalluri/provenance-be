@@ -9,6 +9,7 @@ pub async fn connect(uri: &str, db_name: &str) -> Result<Database, mongodb::erro
 }
 
 /// Creates every index the app relies on. Idempotent; called at startup and by the test harness.
-pub async fn ensure_indexes(_db: &Database) -> Result<(), mongodb::error::Error> {
+pub async fn ensure_indexes(db: &Database) -> Result<(), mongodb::error::Error> {
+    crate::users::ensure_indexes(db).await?;
     Ok(())
 }
