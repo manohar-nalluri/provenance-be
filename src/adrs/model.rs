@@ -62,7 +62,7 @@ pub struct AdrView {
     pub affects: Vec<String>,
     pub concepts: Vec<String>,
     pub rules: Vec<String>,
-    /// Repo-relative path or URL of the linked Spec.
+    /// Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`.
     pub spec: Option<String>,
     /// ADR IDs this ADR Supersedes.
     pub supersedes: Vec<String>,

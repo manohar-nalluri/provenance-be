@@ -162,7 +162,7 @@
           "adrs"
         ],
         "summary": "Creates the ADR, or updates it if the ADR ID already exists in the Project.",
-        "description": "Pending: every field is editable and Status may move to accepted or rejected.\nAccepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts`,\n`rules` and `spec` may change. Concurrent writes: the last write wins.",
+        "description": "Pending: every field is editable and Status may move to accepted or rejected.\nAccepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts` and\n`rules` may change. Concurrent writes: the last write wins.\n\n`spec`, when present, must be the Spec ID of a Spec stored in the Project. Every entry in\n`concepts` must be a Concept name or Alias of the Project's Concept Glossary; each is stored\nas its Concept's name, without duplicates.",
         "operationId": "put_adr",
         "parameters": [
           {
@@ -236,7 +236,7 @@
             }
           },
           "422": {
-            "description": "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), `superseded_by`, or Supersede target (`invalid_supersede_target`)",
+            "description": "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), `superseded_by`, Supersede target (`invalid_supersede_target`), malformed Spec ID (`invalid_spec_id`), Spec missing from the Project (`spec_not_found`), or tags outside the Concept Glossary (`unknown_concept`, listed in `details.unknown`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -947,7 +947,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Concept names or Aliases from the Project's Concept Glossary; stored as Concept names."
           },
           "consequences": {
             "type": "string",
@@ -972,7 +973,7 @@
               "string",
               "null"
             ],
-            "description": "Repo-relative path or URL of the linked Spec."
+            "description": "Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`. Optional;\nmust name a Spec stored in the Project."
           },
           "status": {
             "$ref": "#/components/schemas/Status"
@@ -1075,7 +1076,7 @@
               "string",
               "null"
             ],
-            "description": "Repo-relative path or URL of the linked Spec."
+            "description": "Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`."
           },
           "status": {
             "$ref": "#/components/schemas/Status"
@@ -1164,7 +1165,7 @@
               "string",
               "null"
             ],
-            "description": "The linked Spec, stored as sent: neither its format nor its existence is checked."
+            "description": "Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`.\nStored as sent: neither its format nor its existence is checked."
           },
           "status": {
             "$ref": "#/components/schemas/Status",
@@ -1367,7 +1368,7 @@
               "object",
               "null"
             ],
-            "description": "Machine-readable specifics, present only for some codes. `alias_taken`:\n`{\"key\": \"<normalized name or Alias>\", \"concept\": \"<display name of the owning Concept>\"}`."
+            "description": "Machine-readable specifics, present only for some codes. `alias_taken`:\n`{\"key\": \"<normalized name or Alias>\", \"concept\": \"<display name of the owning Concept>\"}`.\n`unknown_concept`: `{\"unknown\": [\"<tag as sent>\", ...]}`."
           },
           "message": {
             "type": "string",

@@ -55,6 +55,9 @@ pub enum ApiError {
     InvalidSpecContent,
     #[error("the Spec does not exist in this Project")]
     SpecNotFound,
+    /// An ADR cites a Spec the Project lacks: the request is invalid, so 422 rather than 404.
+    #[error("the ADR's `spec` names a Spec this Project does not have: {0}")]
+    CitedSpecNotFound(String),
     #[error("a different Spec already has Spec ID `{0}`; Specs are never changed")]
     SpecConflict(String),
     #[error("invalid Concept name: {0}")]
@@ -65,6 +68,8 @@ pub enum ApiError {
     TooManyAliases,
     #[error("`{key}` is already a name or Alias of the Concept `{concept}`")]
     AliasTaken { key: String, concept: String },
+    #[error("not a Concept or Alias in this Project's Concept Glossary: {}", .0.join(", "))]
+    UnknownConcept(Vec<String>),
     #[error("internal error")]
     Internal(String),
 }
@@ -93,6 +98,7 @@ pub struct ErrorDetail {
     pub message: String,
     /// Machine-readable specifics, present only for some codes. `alias_taken`:
     /// `{"key": "<normalized name or Alias>", "concept": "<display name of the owning Concept>"}`.
+    /// `unknown_concept`: `{"unknown": ["<tag as sent>", ...]}`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<Object>)]
     pub details: Option<serde_json::Value>,
@@ -121,9 +127,11 @@ impl ApiError {
             | Self::InvalidSpecId(_)
             | Self::InvalidSpecTitle
             | Self::InvalidSpecContent
+            | Self::CitedSpecNotFound(_)
             | Self::InvalidConceptName(_)
             | Self::InvalidAlias(_)
-            | Self::TooManyAliases => StatusCode::UNPROCESSABLE_ENTITY,
+            | Self::TooManyAliases
+            | Self::UnknownConcept(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::SpecConflict(_) | Self::AliasTaken { .. } => StatusCode::CONFLICT,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -150,12 +158,13 @@ impl ApiError {
             Self::InvalidSpecId(_) => "invalid_spec_id",
             Self::InvalidSpecTitle => "invalid_spec_title",
             Self::InvalidSpecContent => "invalid_spec_content",
-            Self::SpecNotFound => "spec_not_found",
+            Self::SpecNotFound | Self::CitedSpecNotFound(_) => "spec_not_found",
             Self::SpecConflict(_) => "spec_conflict",
             Self::InvalidConceptName(_) => "invalid_concept_name",
             Self::InvalidAlias(_) => "invalid_alias",
             Self::TooManyAliases => "too_many_aliases",
             Self::AliasTaken { .. } => "alias_taken",
+            Self::UnknownConcept(_) => "unknown_concept",
             Self::Internal(_) => "internal_error",
         }
     }
@@ -168,6 +177,7 @@ impl ApiError {
             Self::AliasTaken { key, concept } => {
                 Some(serde_json::json!({ "key": key, "concept": concept }))
             }
+            Self::UnknownConcept(unknown) => Some(serde_json::json!({ "unknown": unknown })),
             _ => None,
         }
     }

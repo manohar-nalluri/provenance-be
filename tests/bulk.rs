@@ -40,7 +40,7 @@ fn adr(adr_id: &str, status: &str) -> Value {
         "affects": ["src/db"],
         "concepts": ["storage"],
         "rules": ["no raw SQL"],
-        "spec": "specs/storage.md",
+        "spec": "3fa9c2d1_Spec_001_storage",
     })
 }
 
@@ -106,7 +106,7 @@ async fn bulk_should_store_adrs_in_any_status_exactly_as_sent() {
     let a4 = adrs.iter().find(|a| a["adr_id"] == "A_004").expect("A_004");
     assert_eq!(a4["supersedes"], json!(["A_003"]));
     assert_eq!(a4["affects"], json!(["src/db"]));
-    assert_eq!(a4["spec"], "specs/storage.md");
+    assert_eq!(a4["spec"], "3fa9c2d1_Spec_001_storage");
 }
 
 #[tokio::test]

@@ -12,6 +12,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use validator::Validate;
 
 use super::{
+    citations,
     model::{AdrDoc, AdrView, Status},
     rules, store,
 };
@@ -44,11 +45,13 @@ pub struct AdrInput {
     /// Files and folders this ADR governs, relative to the repo root.
     #[serde(default)]
     pub affects: Vec<String>,
+    /// Concept names or Aliases from the Project's Concept Glossary; stored as Concept names.
     #[serde(default)]
     pub concepts: Vec<String>,
     #[serde(default)]
     pub rules: Vec<String>,
-    /// Repo-relative path or URL of the linked Spec.
+    /// Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`. Optional;
+    /// must name a Spec stored in the Project.
     #[serde(default)]
     pub spec: Option<String>,
     /// ADR IDs this ADR Supersedes. Only honored when the ADR is created: every target must be an
@@ -63,8 +66,12 @@ pub struct AdrInput {
 /// Creates the ADR, or updates it if the ADR ID already exists in the Project.
 ///
 /// Pending: every field is editable and Status may move to accepted or rejected.
-/// Accepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts`,
-/// `rules` and `spec` may change. Concurrent writes: the last write wins.
+/// Accepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts` and
+/// `rules` may change. Concurrent writes: the last write wins.
+///
+/// `spec`, when present, must be the Spec ID of a Spec stored in the Project. Every entry in
+/// `concepts` must be a Concept name or Alias of the Project's Concept Glossary; each is stored
+/// as its Concept's name, without duplicates.
 #[utoipa::path(
     put,
     path = "/projects/{project}/adrs/{adr_id}",
@@ -80,7 +87,7 @@ pub struct AdrInput {
         (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Not linked to the Project (`not_linked`), email not verified or domain not allowed", body = ErrorResponse),
         (status = 404, description = "Unknown Project (`project_not_found`)", body = ErrorResponse),
-        (status = 422, description = "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), `superseded_by`, or Supersede target (`invalid_supersede_target`)", body = ErrorResponse),
+        (status = 422, description = "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), `superseded_by`, Supersede target (`invalid_supersede_target`), malformed Spec ID (`invalid_spec_id`), Spec missing from the Project (`spec_not_found`), or tags outside the Concept Glossary (`unknown_concept`, listed in `details.unknown`)", body = ErrorResponse),
     )
 )]
 async fn put_adr(
@@ -106,6 +113,8 @@ async fn put_adr(
 
     let existing = store::find(&state.db, project_id, &adr_id).await?;
     rules::check_write(&adr_id, existing.as_ref(), &input)?;
+    citations::check_spec(&state.db, project_id, input.spec.as_deref()).await?;
+    let concepts = citations::canonical_concepts(&state.db, project_id, &input.concepts).await?;
 
     let now = bson::DateTime::now();
     let adr = AdrDoc {
@@ -118,7 +127,7 @@ async fn put_adr(
         alternate_decisions: input.alternate_decisions,
         consequences: input.consequences,
         affects: input.affects,
-        concepts: input.concepts,
+        concepts,
         rules: input.rules,
         spec: input.spec,
         supersedes: input.supersedes,
