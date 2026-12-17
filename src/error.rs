@@ -7,6 +7,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
+
+use crate::adrs::Status;
 use utoipa::ToSchema;
 
 #[derive(Debug, thiserror::Error)]
@@ -25,12 +27,31 @@ pub enum ApiError {
     ProjectNotFound,
     #[error("you are not linked to this Project")]
     NotLinked,
+    #[error("an ADR cannot be created as {}", status_name(*.0))]
+    InvalidInitialStatus(Status),
+    #[error("cannot change Status from {} to {}", status_name(*from), status_name(*to))]
+    InvalidStatusTransition { from: Status, to: Status },
+    #[error("`{0}` cannot be changed once the ADR is no longer Pending")]
+    AdrLockedField(&'static str),
+    #[error("`superseded_by` is set only by the server")]
+    SupersededByNotAllowed,
+    #[error("invalid Supersede target: {0}")]
+    InvalidSupersedeTarget(String),
     #[error("the request body is invalid: {0}")]
     InvalidBody(String),
     #[error("not a recognizable git remote URL (expected host/owner/repo): {0}")]
     InvalidRemoteUrl(String),
     #[error("internal error")]
     Internal(String),
+}
+
+fn status_name(status: Status) -> &'static str {
+    match status {
+        Status::Pending => "pending",
+        Status::Accepted => "accepted",
+        Status::Rejected => "rejected",
+        Status::Superseded => "superseded",
+    }
 }
 
 /// Body of every error response.
@@ -56,7 +77,13 @@ impl ApiError {
             Self::EmailNotVerified | Self::DomainNotAllowed | Self::NotLinked => {
                 StatusCode::FORBIDDEN
             }
-            Self::InvalidBody(_) | Self::InvalidRemoteUrl(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::InvalidInitialStatus(_)
+            | Self::InvalidStatusTransition { .. }
+            | Self::AdrLockedField(_)
+            | Self::SupersededByNotAllowed
+            | Self::InvalidSupersedeTarget(_)
+            | Self::InvalidBody(_)
+            | Self::InvalidRemoteUrl(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -70,6 +97,11 @@ impl ApiError {
             Self::DomainNotAllowed => "domain_not_allowed",
             Self::ProjectNotFound => "project_not_found",
             Self::NotLinked => "not_linked",
+            Self::InvalidInitialStatus(_) => "invalid_initial_status",
+            Self::InvalidStatusTransition { .. } => "invalid_status_transition",
+            Self::AdrLockedField(_) => "adr_locked_field",
+            Self::SupersededByNotAllowed => "superseded_by_not_allowed",
+            Self::InvalidSupersedeTarget(_) => "invalid_supersede_target",
             Self::InvalidBody(_) => "invalid_body",
             Self::InvalidRemoteUrl(_) => "invalid_remote_url",
             Self::Internal(_) => "internal_error",
