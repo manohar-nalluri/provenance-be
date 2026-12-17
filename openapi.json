@@ -156,6 +156,100 @@
         ]
       }
     },
+    "/projects/{project}/adrs/bulk": {
+      "post": {
+        "tags": [
+          "adrs"
+        ],
+        "summary": "Initial Upload: stores every ADR exactly as sent, overwriting by ADR ID.",
+        "description": "No write rules apply (locked fields, Status transitions, Supersede targets). Only required\nfields and the Status value are validated; if any item is invalid nothing is stored.\n`created_by`, `updated_by` and the timestamps are set by the server.",
+        "operationId": "bulk_upload",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BulkAdrInput"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored ADRs, in request order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdrView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Project (`project_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing required field, invalid Status, empty or duplicate ADR ID (`invalid_body`); nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
     "/projects/{project}/adrs/{adr_id}": {
       "put": {
         "tags": [
@@ -236,7 +330,7 @@
             }
           },
           "422": {
-            "description": "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), or `superseded_by`",
+            "description": "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), `superseded_by`, or Supersede target (`invalid_supersede_target`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -287,6 +381,78 @@
           },
           "403": {
             "description": "Email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
+    "/sync": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Returns every ADR in the caller's linked Projects changed since the previous Sync.",
+        "description": "Without `since`, returns every ADR. The window starts a few seconds before `since`,\nso the same ADR may be returned by consecutive Syncs; upsert by ADR ID.",
+        "operationId": "sync",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "path",
+            "description": "`synced_at` from the previous Sync (RFC 3339, UTC). Omit for a full download.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "example": "2026-01-01T12:00:00Z"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Changed ADRs and the new `synced_at`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`since` is not an RFC 3339 timestamp (`invalid_since`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -375,7 +541,7 @@
             "items": {
               "type": "string"
             },
-            "description": "ADR IDs this ADR Supersedes (Supersede is not available yet; must be empty)."
+            "description": "ADR IDs this ADR Supersedes. Only honored when the ADR is created: every target must be an\nAccepted ADR of the same Project; each becomes Superseded by this ADR, atomically."
           },
           "title": {
             "type": "string"
@@ -492,6 +658,88 @@
           }
         }
       },
+      "BulkAdrInput": {
+        "type": "object",
+        "description": "One ADR of the Initial Upload, including its ADR ID.",
+        "required": [
+          "adr_id",
+          "status",
+          "title",
+          "problem_statement",
+          "decisions_taken",
+          "alternate_decisions",
+          "consequences"
+        ],
+        "properties": {
+          "adr_id": {
+            "type": "string",
+            "description": "Chosen by the Mac app; unique within the request."
+          },
+          "affects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files and folders this ADR governs, relative to the repo root."
+          },
+          "alternate_decisions": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "consequences": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "decisions_taken": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "problem_statement": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Repo-relative path or URL of the linked Spec."
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "description": "Any Status is accepted, including `superseded`."
+          },
+          "superseded_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ADR ID of the ADR that Superseded this one, stored as sent."
+          },
+          "supersedes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ADR IDs this ADR Supersedes, stored as sent."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ErrorDetail": {
         "type": "object",
         "required": [
@@ -601,6 +849,27 @@
           "rejected",
           "superseded"
         ]
+      },
+      "SyncResponse": {
+        "type": "object",
+        "required": [
+          "adrs",
+          "synced_at"
+        ],
+        "properties": {
+          "adrs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdrView"
+            },
+            "description": "ADRs changed since `since` (minus a few seconds of overlap), across all linked Projects."
+          },
+          "synced_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Server UTC time when this Sync's query started; send it as the next `since`."
+          }
+        }
       }
     },
     "securitySchemes": {
