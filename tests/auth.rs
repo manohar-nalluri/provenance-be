@@ -46,7 +46,7 @@ async fn expired_token_should_return_401() {
     let (status, body) = get_projects(&app, Some(&spec.sign())).await;
 
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    assert_eq!(body["error"]["code"], "invalid_token");
+    assert_eq!(body["error"]["code"], "token_expired");
 }
 
 #[tokio::test]

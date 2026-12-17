@@ -84,7 +84,7 @@ pub struct BulkAdrInput {
     request_body = Vec<BulkAdrInput>,
     responses(
         (status = 200, description = "The stored ADRs, in request order", body = Vec<AdrView>),
-        (status = 401, description = "Missing or invalid ID token", body = ErrorResponse),
+        (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Not linked to the Project (`not_linked`), email not verified or domain not allowed", body = ErrorResponse),
         (status = 404, description = "Unknown Project (`project_not_found`)", body = ErrorResponse),
         (status = 422, description = "Missing required field, invalid Status, empty or duplicate ADR ID (`invalid_body`); nothing is stored", body = ErrorResponse),

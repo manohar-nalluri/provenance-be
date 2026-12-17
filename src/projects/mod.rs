@@ -92,7 +92,7 @@ pub async fn require_linked_project(
     security(("google_id_token" = [])),
     responses(
         (status = 200, description = "The caller's linked Projects", body = Vec<ProjectView>),
-        (status = 401, description = "Missing or invalid ID token", body = ErrorResponse),
+        (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Email not verified or domain not allowed", body = ErrorResponse),
     )
 )]
@@ -116,7 +116,7 @@ async fn list_projects(
     request_body = LinkRequest,
     responses(
         (status = 200, description = "The linked Project", body = LinkResponse),
-        (status = 401, description = "Missing or invalid ID token", body = ErrorResponse),
+        (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Email not verified or domain not allowed", body = ErrorResponse),
         (status = 422, description = "Invalid body or unrecognizable remote URL", body = ErrorResponse),
     )
@@ -145,7 +145,7 @@ async fn link_project(
     params(("project" = String, Path, description = "Server-generated Project ID")),
     responses(
         (status = 204, description = "The caller is no longer linked to the Project"),
-        (status = 401, description = "Missing or invalid ID token", body = ErrorResponse),
+        (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Email not verified or domain not allowed", body = ErrorResponse),
     )
 )]

@@ -55,7 +55,7 @@ pub struct SyncResponse {
     params(SyncParams),
     responses(
         (status = 200, description = "Changed ADRs and the new `synced_at`", body = SyncResponse),
-        (status = 401, description = "Missing or invalid ID token", body = ErrorResponse),
+        (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Email not verified or domain not allowed", body = ErrorResponse),
         (status = 422, description = "`since` is not an RFC 3339 timestamp (`invalid_since`)", body = ErrorResponse),
     )

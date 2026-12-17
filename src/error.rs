@@ -17,8 +17,10 @@ pub enum ApiError {
     RouteNotFound,
     #[error("an ID token is required: send `Authorization: Bearer <Google ID token>`")]
     MissingToken,
-    #[error("the ID token is invalid, expired, or not issued for this app")]
+    #[error("the ID token is invalid or not issued for this app")]
     InvalidToken,
+    #[error("the ID token has expired: sign in again or refresh it")]
+    TokenExpired,
     #[error("the Google account's email address is not verified")]
     EmailNotVerified,
     #[error("the Google account's domain is not allowed")]
@@ -75,7 +77,7 @@ impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::RouteNotFound | Self::ProjectNotFound => StatusCode::NOT_FOUND,
-            Self::MissingToken | Self::InvalidToken => StatusCode::UNAUTHORIZED,
+            Self::MissingToken | Self::InvalidToken | Self::TokenExpired => StatusCode::UNAUTHORIZED,
             Self::EmailNotVerified | Self::DomainNotAllowed | Self::NotLinked => {
                 StatusCode::FORBIDDEN
             }
@@ -96,6 +98,7 @@ impl ApiError {
             Self::RouteNotFound => "not_found",
             Self::MissingToken => "missing_token",
             Self::InvalidToken => "invalid_token",
+            Self::TokenExpired => "token_expired",
             Self::EmailNotVerified => "email_not_verified",
             Self::DomainNotAllowed => "domain_not_allowed",
             Self::ProjectNotFound => "project_not_found",
