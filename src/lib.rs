@@ -11,4 +11,5 @@ pub mod health;
 pub mod openapi;
 pub mod projects;
 pub mod state;
+pub mod sync;
 pub mod users;

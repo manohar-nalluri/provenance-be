@@ -14,7 +14,7 @@ mod store;
 mod upsert;
 
 pub use model::{AdrDoc, AdrView, Status};
-pub use store::{ensure_indexes, list_for_project};
+pub use store::{ADRS, ensure_indexes, list_for_project};
 
 use utoipa_axum::router::OpenApiRouter;
 

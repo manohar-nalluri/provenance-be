@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-pub use store::ensure_indexes;
+pub use store::{ensure_indexes, linked_project_ids};
 
 use crate::{
     adrs::{self, AdrView},

@@ -39,6 +39,8 @@ pub enum ApiError {
     InvalidSupersedeTarget(String),
     #[error("the request body is invalid: {0}")]
     InvalidBody(String),
+    #[error("`since` must be an RFC 3339 timestamp, e.g. 2026-01-01T12:00:00Z: {0}")]
+    InvalidSince(String),
     #[error("not a recognizable git remote URL (expected host/owner/repo): {0}")]
     InvalidRemoteUrl(String),
     #[error("internal error")]
@@ -83,6 +85,7 @@ impl ApiError {
             | Self::SupersededByNotAllowed
             | Self::InvalidSupersedeTarget(_)
             | Self::InvalidBody(_)
+            | Self::InvalidSince(_)
             | Self::InvalidRemoteUrl(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -103,6 +106,7 @@ impl ApiError {
             Self::SupersededByNotAllowed => "superseded_by_not_allowed",
             Self::InvalidSupersedeTarget(_) => "invalid_supersede_target",
             Self::InvalidBody(_) => "invalid_body",
+            Self::InvalidSince(_) => "invalid_since",
             Self::InvalidRemoteUrl(_) => "invalid_remote_url",
             Self::Internal(_) => "internal_error",
         }
