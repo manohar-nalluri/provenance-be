@@ -3,12 +3,14 @@
 //! Layout, so several people can add to it with minimal conflicts:
 //! - `model`: stored form (`AdrDoc`) and API view (`AdrView`), shared by every ADR endpoint.
 //! - `store`: MongoDB access.
+//! - `citations`: the Spec and Concepts an ADR cites, checked against the Project.
 //! - `rules`: pure write rules of the single upsert (ticket 05 extends them with Supersede checks).
 //! - `upsert`: `PUT /projects/{project}/adrs/{adr_id}` (ticket 05 adds the Supersede transaction).
 //! - A bulk handler (ticket 06) goes in its own `bulk.rs`: add `mod bulk;` and merge `bulk::routes()` below.
 //! - Sync (ticket 07) lives in its own top-level `sync` module and is merged in `app.rs`.
 
 mod bulk;
+mod citations;
 mod model;
 mod rules;
 mod store;

@@ -59,7 +59,7 @@ pub struct BulkAdrInput {
     pub concepts: Vec<String>,
     #[serde(default)]
     pub rules: Vec<String>,
-    /// Repo-relative path or URL of the linked Spec.
+    /// Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`.
     #[serde(default)]
     pub spec: Option<String>,
     /// ADR IDs this ADR Supersedes, stored as sent.
