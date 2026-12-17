@@ -19,6 +19,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 pub use store::ensure_indexes;
 
 use crate::{
+    adrs::{self, AdrView},
     auth::AuthUser,
     error::{ApiError, ErrorResponse},
     extract::ApiJson,
@@ -62,6 +63,8 @@ pub struct LinkRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LinkResponse {
     pub project: ProjectView,
+    /// All of the Project's current ADRs (a `since` timestamp would skip the ones that predate this Link).
+    pub adrs: Vec<AdrView>,
 }
 
 /// Checks that `project` is an existing Project the caller is linked to.
@@ -126,8 +129,10 @@ async fn link_project(
     let identifier = identifier::normalize(&body.remote_url)?;
     let project = store::find_or_create_project(&state.db, &identifier).await?;
     store::ensure_link(&state.db, &user.email, project.id).await?;
+    let adrs = adrs::list_for_project(&state.db, project.id).await?;
     Ok(Json(LinkResponse {
         project: project.into(),
+        adrs: adrs.into_iter().map(AdrView::from).collect(),
     }))
 }
 

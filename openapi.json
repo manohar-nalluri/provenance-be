@@ -156,6 +156,103 @@
         ]
       }
     },
+    "/projects/{project}/adrs/{adr_id}": {
+      "put": {
+        "tags": [
+          "adrs"
+        ],
+        "summary": "Creates the ADR, or updates it if the ADR ID already exists in the Project.",
+        "description": "Pending: every field is editable and Status may move to accepted or rejected.\nAccepted (and Rejected/Superseded): Status is fixed and only `affects`, `concepts`,\n`rules` and `spec` may change. Concurrent writes: the last write wins.",
+        "operationId": "put_adr",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "adr_id",
+            "in": "path",
+            "description": "ADR ID chosen by the Mac app, e.g. Sam_ADR_001",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdrInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored ADR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdrView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Project (`project_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), or `superseded_by`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
     "/projects/{project}/link": {
       "delete": {
         "tags": [
@@ -209,6 +306,192 @@
   },
   "components": {
     "schemas": {
+      "AdrInput": {
+        "type": "object",
+        "description": "Every field of an ADR, as sent by the Mac app. The ADR ID comes from the path.",
+        "required": [
+          "status",
+          "title",
+          "problem_statement",
+          "decisions_taken",
+          "alternate_decisions",
+          "consequences"
+        ],
+        "properties": {
+          "affects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files and folders this ADR governs, relative to the repo root."
+          },
+          "alternate_decisions": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "consequences": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "decisions_taken": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "problem_statement": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Repo-relative path or URL of the linked Spec."
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "superseded_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Server-owned. Rejected on create; on update it must be absent or equal the stored value."
+          },
+          "supersedes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ADR IDs this ADR Supersedes (Supersede is not available yet; must be empty)."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AdrView": {
+        "type": "object",
+        "description": "An ADR as the Mac app sees it.",
+        "required": [
+          "project_id",
+          "adr_id",
+          "status",
+          "title",
+          "problem_statement",
+          "decisions_taken",
+          "alternate_decisions",
+          "consequences",
+          "affects",
+          "concepts",
+          "rules",
+          "supersedes",
+          "created_by",
+          "updated_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "adr_id": {
+            "type": "string",
+            "description": "Chosen by the Mac app; unique within the Project.",
+            "example": "Sam_ADR_001"
+          },
+          "affects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files and folders this ADR governs, relative to the repo root."
+          },
+          "alternate_decisions": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "consequences": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "decisions_taken": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "problem_statement": {
+            "type": "string",
+            "description": "Markdown."
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Server-generated ID of the Project the ADR belongs to.",
+            "example": "665f1c2e9b1e8a3d4c5b6a79"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Repo-relative path or URL of the linked Spec."
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "superseded_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ADR ID of the ADR that Superseded this one; set only by the server."
+          },
+          "supersedes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ADR IDs this ADR Supersedes."
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string"
+          }
+        }
+      },
       "ErrorDetail": {
         "type": "object",
         "required": [
@@ -273,9 +556,17 @@
       "LinkResponse": {
         "type": "object",
         "required": [
-          "project"
+          "project",
+          "adrs"
         ],
         "properties": {
+          "adrs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdrView"
+            },
+            "description": "All of the Project's current ADRs (a `since` timestamp would skip the ones that predate this Link)."
+          },
           "project": {
             "$ref": "#/components/schemas/ProjectView"
           }
@@ -300,6 +591,16 @@
             "example": "github.com/acme/widgets"
           }
         }
+      },
+      "Status": {
+        "type": "string",
+        "description": "Where an ADR stands.",
+        "enum": [
+          "pending",
+          "accepted",
+          "rejected",
+          "superseded"
+        ]
       }
     },
     "securitySchemes": {
