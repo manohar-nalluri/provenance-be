@@ -1,10 +1,12 @@
 //! MongoDB connection and index setup.
 
-use mongodb::{Client, Database};
+use mongodb::{Client, Database, options::ClientOptions};
 
 /// Connects to MongoDB and returns the configured database.
 pub async fn connect(uri: &str, db_name: &str) -> Result<Database, mongodb::error::Error> {
-    let client = Client::with_uri_str(uri).await?;
+    let mut options = ClientOptions::parse(uri).await?;
+    options.max_pool_size.get_or_insert(10);
+    let client = Client::with_options(options)?;
     Ok(client.database(db_name))
 }
 
@@ -12,5 +14,6 @@ pub async fn connect(uri: &str, db_name: &str) -> Result<Database, mongodb::erro
 pub async fn ensure_indexes(db: &Database) -> Result<(), mongodb::error::Error> {
     crate::users::ensure_indexes(db).await?;
     crate::projects::ensure_indexes(db).await?;
+    crate::adrs::ensure_indexes(db).await?;
     Ok(())
 }
