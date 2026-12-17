@@ -508,7 +508,7 @@ async fn last_write_should_win_without_a_version_check() {
 }
 
 #[tokio::test]
-async fn supersedes_should_be_rejected_until_supersede_is_supported() {
+async fn supersedes_should_reject_a_missing_target() {
     let app = TestApp::spawn().await;
     let project = linked_project(&app, SAM).await;
 
