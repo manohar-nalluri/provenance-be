@@ -8,6 +8,7 @@
 //! - A bulk handler (ticket 06) goes in its own `bulk.rs`: add `mod bulk;` and merge `bulk::routes()` below.
 //! - Sync (ticket 07) lives in its own top-level `sync` module and is merged in `app.rs`.
 
+mod bulk;
 mod model;
 mod rules;
 mod store;
@@ -21,5 +22,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().merge(upsert::routes())
+    OpenApiRouter::new()
+        .merge(upsert::routes())
+        .merge(bulk::routes())
 }
