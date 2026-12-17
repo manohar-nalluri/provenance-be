@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::auth::KeySource;
+
 /// Everything the server needs to start. Built from the environment in production
 /// and constructed directly in tests, so tests never need a `.env` file.
 #[derive(Debug, Clone)]
@@ -14,6 +16,8 @@ pub struct Config {
     pub port: u16,
     /// Serve Swagger UI at `/docs` and the spec at `/openapi.json`.
     pub enable_docs: bool,
+    /// Where ID-token verification keys come from; Google in production, a fixed key in tests.
+    pub key_source: KeySource,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -76,6 +80,7 @@ impl Config {
             allowed_domains,
             port,
             enable_docs,
+            key_source: KeySource::google(),
         })
     }
 }

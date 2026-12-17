@@ -1,9 +1,12 @@
 //! Provenance backend: stores and syncs ADRs per Project.
 
 pub mod app;
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
 pub mod health;
 pub mod openapi;
+pub mod projects;
 pub mod state;
+pub mod users;

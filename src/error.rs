@@ -13,6 +13,14 @@ use utoipa::ToSchema;
 pub enum ApiError {
     #[error("no such route")]
     RouteNotFound,
+    #[error("an ID token is required: send `Authorization: Bearer <Google ID token>`")]
+    MissingToken,
+    #[error("the ID token is invalid, expired, or not issued for this app")]
+    InvalidToken,
+    #[error("the Google account's email address is not verified")]
+    EmailNotVerified,
+    #[error("the Google account's domain is not allowed")]
+    DomainNotAllowed,
     #[error("internal error")]
     Internal(String),
 }
@@ -36,6 +44,8 @@ impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::RouteNotFound => StatusCode::NOT_FOUND,
+            Self::MissingToken | Self::InvalidToken => StatusCode::UNAUTHORIZED,
+            Self::EmailNotVerified | Self::DomainNotAllowed => StatusCode::FORBIDDEN,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -43,6 +53,10 @@ impl ApiError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::RouteNotFound => "not_found",
+            Self::MissingToken => "missing_token",
+            Self::InvalidToken => "invalid_token",
+            Self::EmailNotVerified => "email_not_verified",
+            Self::DomainNotAllowed => "domain_not_allowed",
             Self::Internal(_) => "internal_error",
         }
     }

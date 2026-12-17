@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, process::ExitCode, sync::Arc};
+use std::{net::SocketAddr, process::ExitCode};
 
 use provenance_be::{app, config::Config, db, state::AppState};
 use tracing_subscriber::EnvFilter;
@@ -28,10 +28,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
     tracing::info!(%config, "starting");
-    let state = AppState {
-        db: database,
-        config: Arc::new(config),
-    };
+    let state = AppState::new(database, config);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app::build(state))
         .with_graceful_shutdown(async {
