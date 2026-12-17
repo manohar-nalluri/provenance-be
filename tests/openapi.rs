@@ -41,3 +41,15 @@ fn openapi_should_describe_the_spec_endpoints() {
     assert!(spec["paths"]["/projects/{project}/specs"]["get"].is_object());
     assert!(spec["components"]["schemas"]["SpecView"].is_object());
 }
+
+#[test]
+fn openapi_should_describe_specs_and_concepts_in_sync_and_link_responses() {
+    let spec: Value = serde_json::to_value(provenance_be::app::openapi()).expect("serialize");
+    let schemas = &spec["components"]["schemas"];
+
+    for response in ["SyncResponse", "LinkResponse"] {
+        let props = &schemas[response]["properties"];
+        assert!(props["specs"].is_object(), "{response} lacks specs");
+        assert!(props["concepts"].is_object(), "{response} lacks concepts");
+    }
+}
