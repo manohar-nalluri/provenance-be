@@ -21,6 +21,14 @@ pub enum ApiError {
     EmailNotVerified,
     #[error("the Google account's domain is not allowed")]
     DomainNotAllowed,
+    #[error("the Project does not exist")]
+    ProjectNotFound,
+    #[error("you are not linked to this Project")]
+    NotLinked,
+    #[error("the request body is invalid: {0}")]
+    InvalidBody(String),
+    #[error("not a recognizable git remote URL (expected host/owner/repo): {0}")]
+    InvalidRemoteUrl(String),
     #[error("internal error")]
     Internal(String),
 }
@@ -43,9 +51,12 @@ pub struct ErrorDetail {
 impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::RouteNotFound => StatusCode::NOT_FOUND,
+            Self::RouteNotFound | Self::ProjectNotFound => StatusCode::NOT_FOUND,
             Self::MissingToken | Self::InvalidToken => StatusCode::UNAUTHORIZED,
-            Self::EmailNotVerified | Self::DomainNotAllowed => StatusCode::FORBIDDEN,
+            Self::EmailNotVerified | Self::DomainNotAllowed | Self::NotLinked => {
+                StatusCode::FORBIDDEN
+            }
+            Self::InvalidBody(_) | Self::InvalidRemoteUrl(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -57,6 +68,10 @@ impl ApiError {
             Self::InvalidToken => "invalid_token",
             Self::EmailNotVerified => "email_not_verified",
             Self::DomainNotAllowed => "domain_not_allowed",
+            Self::ProjectNotFound => "project_not_found",
+            Self::NotLinked => "not_linked",
+            Self::InvalidBody(_) => "invalid_body",
+            Self::InvalidRemoteUrl(_) => "invalid_remote_url",
             Self::Internal(_) => "internal_error",
         }
     }
@@ -81,6 +96,12 @@ impl IntoResponse for ApiError {
 impl From<mongodb::error::Error> for ApiError {
     fn from(err: mongodb::error::Error) -> Self {
         Self::Internal(err.to_string())
+    }
+}
+
+impl From<axum::extract::rejection::JsonRejection> for ApiError {
+    fn from(rejection: axum::extract::rejection::JsonRejection) -> Self {
+        Self::InvalidBody(rejection.body_text())
     }
 }
 
