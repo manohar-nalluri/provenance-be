@@ -39,6 +39,55 @@
           }
         }
       }
+    },
+    "/projects": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Lists the Projects the caller has a Link to.",
+        "operationId": "list_projects",
+        "responses": {
+          "200": {
+            "description": "The caller's linked Projects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -88,6 +137,24 @@
             "type": "string",
             "description": "`ok` when everything is reachable, `degraded` otherwise.",
             "example": "ok"
+          }
+        }
+      },
+      "ProjectView": {
+        "type": "object",
+        "description": "A Project as the Mac app sees it.",
+        "required": [
+          "id",
+          "identifier"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Server-generated Project ID; use it in paths."
+          },
+          "identifier": {
+            "type": "string",
+            "description": "Normalized Project Identifier, `host/owner/repo`."
           }
         }
       }

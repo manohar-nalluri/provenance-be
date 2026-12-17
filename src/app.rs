@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use axum::{Router, http::Request, http::StatusCode};
+use axum::{Extension, Router, http::Request, http::StatusCode, middleware};
 use tower_http::{
     compression::CompressionLayer,
     request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
@@ -17,13 +17,27 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::{error::route_not_found, health, openapi::ApiDoc, state::AppState};
+use crate::{auth, error::route_not_found, health, openapi::ApiDoc, projects, state::AppState};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Every route plus the OpenAPI document that describes them.
 fn api_router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::with_openapi(ApiDoc::openapi()).merge(health::routes())
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(public_routes())
+        .merge(protected_routes())
+}
+
+/// Routes that need no sign-in. Everything else must go through `protected_routes`.
+fn public_routes() -> OpenApiRouter<AppState> {
+    health::routes()
+}
+
+/// Routes behind the Google ID-token middleware: add new feature routers here.
+fn protected_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .merge(projects::routes())
+        .route_layer(middleware::from_fn(auth::require_auth))
 }
 
 /// The OpenAPI document, generated from the code (used by the snapshot test and `gen-openapi`).
@@ -63,5 +77,6 @@ pub fn build(state: AppState) -> Router {
         )
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+        .layer(Extension(state.clone()))
         .with_state(state)
 }
