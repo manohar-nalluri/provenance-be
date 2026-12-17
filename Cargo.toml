@@ -1,0 +1,29 @@
+[package]
+name = "provenance-be"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+axum = "0.8.9"
+chrono = "0.4.46"
+dotenvy = "0.15.7"
+futures-util = "0.3.34"
+jsonwebtoken = { version = "10", features = ["aws_lc_rs", "rust_crypto", "use_pem"], default-features = false }
+mongodb = "3.10.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["trace", "timeout", "compression-gzip", "request-id", "util"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
+utoipa = { version = "6.0.0", features = ["chrono"] }
+utoipa-axum = "0.3.0"
+utoipa-swagger-ui = { version = "10.0.2", features = ["axum"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+validator = "0.21.0"
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = "0.5.3"
