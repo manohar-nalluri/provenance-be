@@ -736,3 +736,61 @@ async fn adr_without_a_spec_should_be_valid() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["spec"], Value::Null);
 }
+
+fn rule_check(pattern: &str, status: &str) -> Value {
+    json!({
+        "rule": 1,
+        "language": "rust",
+        "pattern": pattern,
+        "message": "Use the repository, not raw SQL.",
+        "status": status,
+    })
+}
+
+#[tokio::test]
+async fn put_should_store_rule_checks_and_return_them() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    let body = with(adr("pending"), json!({ "rule_checks": [rule_check("sqlx::query($$$A)", "pending")] }));
+
+    let (status, stored) = put(&app, SAM, &project, "Sam_ADR_001", body).await;
+
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    assert_eq!(stored["rule_checks"], json!([rule_check("sqlx::query($$$A)", "pending")]));
+    let listed = adrs_via_link(&app, SAM).await;
+    assert_eq!(listed[0]["rule_checks"], json!([rule_check("sqlx::query($$$A)", "pending")]));
+}
+
+#[tokio::test]
+async fn an_adr_without_rule_checks_should_return_an_empty_list() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+
+    let (_, stored) = put(&app, SAM, &project, "Sam_ADR_001", adr("pending")).await;
+
+    assert_eq!(stored["rule_checks"], json!([]));
+}
+
+#[tokio::test]
+async fn rule_checks_of_an_accepted_adr_may_change_like_its_rules() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    put(&app, SAM, &project, "Sam_ADR_001", adr("accepted")).await;
+
+    let body = with(adr("accepted"), json!({ "rule_checks": [rule_check("sqlx::query($$$A)", "pending")] }));
+    let (status, stored) = put(&app, SAM, &project, "Sam_ADR_001", body).await;
+
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    assert_eq!(stored["rule_checks"][0]["status"], "pending");
+}
+
+#[tokio::test]
+async fn a_rule_check_without_a_pattern_should_be_rejected() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    let body = with(adr("pending"), json!({ "rule_checks": [rule_check("  ", "pending")] }));
+
+    let (status, _) = put(&app, SAM, &project, "Sam_ADR_001", body).await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}

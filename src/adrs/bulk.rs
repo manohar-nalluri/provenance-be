@@ -20,7 +20,7 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use super::{
-    model::{AdrDoc, AdrView, Status},
+    model::{AdrDoc, AdrView, RuleCheck, Status},
     store,
 };
 use crate::error::ApiError;
@@ -49,6 +49,9 @@ pub struct BulkAdrInput {
     pub concepts: Vec<String>,
     #[serde(default)]
     pub rules: Vec<String>,
+    /// Rule Checks, stored as sent.
+    #[serde(default)]
+    pub rule_checks: Vec<RuleCheck>,
     /// Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`.
     /// Stored as sent: neither its format nor its existence is checked.
     #[serde(default)]
@@ -86,6 +89,7 @@ pub async fn store_all(
             affects: input.affects,
             concepts: input.concepts,
             rules: input.rules,
+            rule_checks: input.rule_checks,
             spec: input.spec,
             supersedes: input.supersedes,
             superseded_by: input.superseded_by,

@@ -16,6 +16,49 @@ pub enum Status {
     Superseded,
 }
 
+/// Whether a Rule Check has been reviewed: Pending only warns, Accepted blocks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleCheckStatus {
+    Pending,
+    Accepted,
+}
+
+/// A pattern that finds code breaking one of the ADR's Rules. Stored as sent: the Mac app
+/// validates the pattern; the hub only carries it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RuleCheck {
+    /// The Rule it enforces: its 1-based position in `rules`.
+    #[schema(example = 1)]
+    pub rule: u32,
+    /// ast-grep language name.
+    #[schema(example = "rust")]
+    pub language: String,
+    /// ast-grep pattern matching code that breaks the Rule.
+    #[schema(example = "$A as f64")]
+    pub pattern: String,
+    #[schema(example = "Money is never a float; use Cents.")]
+    pub message: String,
+    pub status: RuleCheckStatus,
+}
+
+impl RuleCheck {
+    /// Why this check cannot be stored, if it cannot.
+    pub fn problem(&self) -> Option<&'static str> {
+        if self.rule == 0 {
+            Some("rule is the 1-based position of a Rule")
+        } else if self.language.trim().is_empty() {
+            Some("language must not be empty")
+        } else if self.pattern.trim().is_empty() {
+            Some("pattern must not be empty")
+        } else if self.message.trim().is_empty() {
+            Some("message must not be empty")
+        } else {
+            None
+        }
+    }
+}
+
 /// An ADR as stored in the `adrs` collection.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdrDoc {
@@ -30,6 +73,9 @@ pub struct AdrDoc {
     pub affects: Vec<String>,
     pub concepts: Vec<String>,
     pub rules: Vec<String>,
+    /// Absent on ADRs stored before Rule Checks existed.
+    #[serde(default)]
+    pub rule_checks: Vec<RuleCheck>,
     pub spec: Option<String>,
     pub supersedes: Vec<String>,
     pub superseded_by: Option<String>,
@@ -62,6 +108,8 @@ pub struct AdrView {
     pub affects: Vec<String>,
     pub concepts: Vec<String>,
     pub rules: Vec<String>,
+    /// Patterns that find code breaking the Rules, each Pending or Accepted on its own.
+    pub rule_checks: Vec<RuleCheck>,
     /// Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`.
     pub spec: Option<String>,
     /// ADR IDs this ADR Supersedes.
@@ -88,6 +136,7 @@ impl From<AdrDoc> for AdrView {
             affects: adr.affects,
             concepts: adr.concepts,
             rules: adr.rules,
+            rule_checks: adr.rule_checks,
             spec: adr.spec,
             supersedes: adr.supersedes,
             superseded_by: adr.superseded_by,
