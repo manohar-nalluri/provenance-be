@@ -95,7 +95,7 @@
           "projects"
         ],
         "summary": "Links the caller to the Project with this git remote URL, creating the Project if needed.",
-        "description": "Any form of the same remote URL resolves to one Project. Linking again is a no-op.",
+        "description": "Any form of the same remote URL resolves to one Project. Linking again is a no-op.\nReturns all of the Project's ADRs, Specs and Concepts, so a newly linked Project is complete\nwithout waiting for a Sync.",
         "operationId": "link_project",
         "requestBody": {
           "content": {
@@ -109,7 +109,7 @@
         },
         "responses": {
           "200": {
-            "description": "The linked Project",
+            "description": "The linked Project with all its ADRs, Specs and Concepts",
             "content": {
               "application/json": {
                 "schema": {
@@ -853,8 +853,8 @@
         "tags": [
           "sync"
         ],
-        "summary": "Returns every ADR in the caller's linked Projects changed since the previous Sync.",
-        "description": "Without `since`, returns every ADR. The window starts a few seconds before `since`,\nso the same ADR may be returned by consecutive Syncs; upsert by ADR ID.",
+        "summary": "Returns every ADR, Spec and Concept in the caller's linked Projects changed since the\nprevious Sync.",
+        "description": "Without `since`, returns everything. The window starts a few seconds before `since`, so the\nsame record may be returned by consecutive Syncs; upsert ADRs by ADR ID, Specs by Spec ID and\nConcepts by normalized name. A Concept comes back when it gains an Alias.",
         "operationId": "sync",
         "parameters": [
           {
@@ -870,7 +870,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Changed ADRs and the new `synced_at`",
+            "description": "Changed ADRs, Specs and Concepts and the new `synced_at`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1422,7 +1422,9 @@
         "type": "object",
         "required": [
           "project",
-          "adrs"
+          "adrs",
+          "specs",
+          "concepts"
         ],
         "properties": {
           "adrs": {
@@ -1432,8 +1434,22 @@
             },
             "description": "All of the Project's current ADRs (a `since` timestamp would skip the ones that predate this Link)."
           },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptView"
+            },
+            "description": "The Project's whole Concept Glossary, ordered by normalized name."
+          },
           "project": {
             "$ref": "#/components/schemas/ProjectView"
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecView"
+            },
+            "description": "All of the Project's Specs, ordered by Spec ID."
           }
         }
       },
@@ -1533,6 +1549,8 @@
         "type": "object",
         "required": [
           "adrs",
+          "specs",
+          "concepts",
           "synced_at"
         ],
         "properties": {
@@ -1542,6 +1560,20 @@
               "$ref": "#/components/schemas/AdrView"
             },
             "description": "ADRs changed since `since` (minus a few seconds of overlap), across all linked Projects."
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptView"
+            },
+            "description": "Concepts created or given new Aliases since `since` (minus the same overlap), across all\nlinked Projects."
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecView"
+            },
+            "description": "Specs created since `since` (minus the same overlap), across all linked Projects."
           },
           "synced_at": {
             "type": "string",

@@ -243,3 +243,74 @@ async fn link_endpoints_should_require_a_token() {
     assert_eq!(link_status, StatusCode::UNAUTHORIZED);
     assert_eq!(unlink_status, StatusCode::UNAUTHORIZED);
 }
+
+async fn put_ok(app: &TestApp, email: &str, path: &str, body: Value) {
+    let (status, resp) = app
+        .request(Method::PUT, path, Some(&token_for(email)), Some(body))
+        .await;
+    assert!(status.is_success(), "PUT {path}: {status} {resp}");
+}
+
+#[tokio::test]
+async fn link_should_return_the_projects_adrs_specs_and_concepts() {
+    let app = TestApp::spawn().await;
+    let (_, body) = link(&app, "sam@example.com", "https://github.com/acme/widgets").await;
+    let id = project_id(&body);
+    let spec_id = "3fa9c2d1_Spec_004_tax-rounding";
+    // Specs and Concepts first: ADRs may only cite ones that exist.
+    put_ok(
+        &app,
+        "sam@example.com",
+        &format!("/projects/{id}/specs/{spec_id}"),
+        json!({ "title": "Tax rounding", "content": "# Tax rounding" }),
+    )
+    .await;
+    put_ok(
+        &app,
+        "sam@example.com",
+        &format!("/projects/{id}/concepts/Tax%20Rounding"),
+        json!({ "aliases": ["rounding"] }),
+    )
+    .await;
+    put_ok(
+        &app,
+        "sam@example.com",
+        &format!("/projects/{id}/adrs/A1"),
+        json!({
+            "status": "pending",
+            "title": "Round half to even",
+            "problem_statement": "Totals drift.",
+            "decisions_taken": "Use banker's rounding.",
+            "alternate_decisions": "Round half up.",
+            "consequences": "Matches the ledger.",
+            "affects": [],
+            "concepts": ["Tax Rounding"],
+            "rules": [],
+            "spec": spec_id,
+        }),
+    )
+    .await;
+
+    let (status, kim) = link(&app, "kim@example.com", "git@github.com:acme/widgets.git").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(kim["adrs"][0]["adr_id"], "A1");
+    assert_eq!(kim["adrs"][0]["spec"], spec_id);
+    assert_eq!(kim["specs"].as_array().expect("specs").len(), 1);
+    assert_eq!(kim["specs"][0]["spec_id"], spec_id);
+    assert_eq!(kim["specs"][0]["content"], "# Tax rounding");
+    assert_eq!(kim["concepts"].as_array().expect("concepts").len(), 1);
+    assert_eq!(kim["concepts"][0]["concept"], "Tax Rounding");
+    assert_eq!(kim["concepts"][0]["aliases"], json!(["rounding"]));
+}
+
+#[tokio::test]
+async fn linking_a_new_project_should_return_empty_specs_and_concepts() {
+    let app = TestApp::spawn().await;
+
+    let (_, body) = link(&app, "sam@example.com", "https://github.com/acme/widgets").await;
+
+    assert_eq!(body["adrs"], json!([]));
+    assert_eq!(body["specs"], json!([]));
+    assert_eq!(body["concepts"], json!([]));
+}
