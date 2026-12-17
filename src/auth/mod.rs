@@ -13,7 +13,7 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use jsonwebtoken::{Algorithm, Validation, decode, decode_header};
+use jsonwebtoken::{Algorithm, Validation, decode, decode_header, errors::ErrorKind};
 pub use keys::{KeyError, KeySource, KeyStore};
 use serde::Deserialize;
 
@@ -95,7 +95,10 @@ async fn authenticate(state: &AppState, token: &str) -> Result<AuthUser, ApiErro
     let claims = decode::<Claims>(token, &key, &validation)
         .map_err(|e| {
             tracing::debug!(reason = %e, "rejected ID token");
-            ApiError::InvalidToken
+            match e.kind() {
+                ErrorKind::ExpiredSignature => ApiError::TokenExpired,
+                _ => ApiError::InvalidToken,
+            }
         })?
         .claims;
 

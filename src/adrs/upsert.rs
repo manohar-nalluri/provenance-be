@@ -77,7 +77,7 @@ pub struct AdrInput {
     request_body = AdrInput,
     responses(
         (status = 200, description = "The stored ADR", body = AdrView),
-        (status = 401, description = "Missing or invalid ID token", body = ErrorResponse),
+        (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Not linked to the Project (`not_linked`), email not verified or domain not allowed", body = ErrorResponse),
         (status = 404, description = "Unknown Project (`project_not_found`)", body = ErrorResponse),
         (status = 422, description = "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), `superseded_by`, or Supersede target (`invalid_supersede_target`)", body = ErrorResponse),
