@@ -11,7 +11,8 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use provenance_be::{app, config::Config, db, state::AppState};
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use provenance_be::{app, auth::KeySource, config::Config, db, state::AppState};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -26,7 +27,75 @@ pub fn test_config(db_name: &str) -> Config {
         allowed_domains: vec!["example.com".to_owned()],
         port: 0,
         enable_docs: true,
+        key_source: KeySource::StaticRsaPem {
+            kid: TEST_KID.to_owned(),
+            public_pem: include_str!("keys/test_public.pem").to_owned(),
+        },
     }
+}
+
+pub const TEST_KID: &str = "test-key";
+pub const TEST_CLIENT_ID: &str = "test-client-id.apps.googleusercontent.com";
+
+/// Claims of a test ID token; defaults describe a valid token for an allowed User.
+pub struct TokenSpec {
+    pub email: String,
+    pub email_verified: bool,
+    pub hd: Option<String>,
+    pub aud: String,
+    pub iss: String,
+    /// Seconds from now until expiry (negative = already expired).
+    pub expires_in: i64,
+    /// Sign with a key the server does not trust.
+    pub sign_with_untrusted_key: bool,
+}
+
+impl TokenSpec {
+    pub fn user(email: &str) -> Self {
+        Self {
+            email: email.to_owned(),
+            email_verified: true,
+            hd: email.split_once('@').map(|(_, d)| d.to_owned()),
+            aud: TEST_CLIENT_ID.to_owned(),
+            iss: "https://accounts.google.com".to_owned(),
+            expires_in: 3600,
+            sign_with_untrusted_key: false,
+        }
+    }
+
+    pub fn sign(&self) -> String {
+        let now = chrono::Utc::now().timestamp();
+        let mut claims = serde_json::json!({
+            "iss": self.iss,
+            "aud": self.aud,
+            "sub": "1234567890",
+            "email": self.email,
+            "email_verified": self.email_verified,
+            "iat": now,
+            "exp": now + self.expires_in,
+        });
+        if let Some(hd) = &self.hd {
+            claims["hd"] = Value::String(hd.clone());
+        }
+        let pem = if self.sign_with_untrusted_key {
+            include_str!("keys/other_private.pem")
+        } else {
+            include_str!("keys/test_private.pem")
+        };
+        let mut header = Header::new(Algorithm::RS256);
+        header.kid = Some(TEST_KID.to_owned());
+        jsonwebtoken::encode(
+            &header,
+            &claims,
+            &EncodingKey::from_rsa_pem(pem.as_bytes()).expect("test key"),
+        )
+        .expect("sign test token")
+    }
+}
+
+/// A valid ID token for `email` (the domain after `@` is the `hd` claim).
+pub fn token_for(email: &str) -> String {
+    TokenSpec::user(email).sign()
 }
 
 pub struct TestApp {
@@ -48,12 +117,23 @@ impl TestApp {
             .await
             .expect("connect to test MongoDB (is `docker compose up -d` running?)");
         db::ensure_indexes(&database).await.expect("create indexes");
-        let config = Arc::new(config);
-        let router = app::build(AppState {
-            db: database,
-            config: Arc::clone(&config),
-        });
+        let state = AppState::new(database, config);
+        let config = Arc::clone(&state.config);
+        let router = app::build(state);
         Self { router, config }
+    }
+
+    /// Number of Users stored. Reads MongoDB directly because no endpoint exposes Users;
+    /// the only test that needs it is "first request creates the User".
+    pub async fn user_count(&self, email: &str) -> u64 {
+        let database = db::connect(&self.config.mongo_uri, &self.config.mongo_db)
+            .await
+            .expect("connect");
+        database
+            .collection::<mongodb::bson::Document>("users")
+            .count_documents(mongodb::bson::doc! { "email": email })
+            .await
+            .expect("count users")
     }
 
     pub fn config(&self) -> &Config {
