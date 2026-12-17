@@ -18,7 +18,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
-    adrs, auth, error::route_not_found, health, openapi::ApiDoc, projects, state::AppState, sync,
+    adrs, auth, bulk, concepts, error::route_not_found, health, openapi::ApiDoc, projects, specs,
+    state::AppState, sync,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -40,6 +41,9 @@ fn protected_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(projects::routes())
         .merge(adrs::routes())
+        .merge(specs::routes())
+        .merge(concepts::routes())
+        .merge(bulk::routes())
         .merge(sync::routes())
         .route_layer(middleware::from_fn(auth::require_auth))
 }

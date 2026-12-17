@@ -21,8 +21,10 @@ pub use store::{ensure_indexes, linked_project_ids};
 use crate::{
     adrs::{self, AdrView},
     auth::AuthUser,
+    concepts::{self, ConceptView},
     error::{ApiError, ErrorResponse},
     extract::ApiJson,
+    specs::{self, SpecView},
     state::AppState,
 };
 
@@ -65,6 +67,10 @@ pub struct LinkResponse {
     pub project: ProjectView,
     /// All of the Project's current ADRs (a `since` timestamp would skip the ones that predate this Link).
     pub adrs: Vec<AdrView>,
+    /// All of the Project's Specs, ordered by Spec ID.
+    pub specs: Vec<SpecView>,
+    /// The Project's whole Concept Glossary, ordered by normalized name.
+    pub concepts: Vec<ConceptView>,
 }
 
 /// Checks that `project` is an existing Project the caller is linked to.
@@ -108,6 +114,8 @@ async fn list_projects(
 /// Links the caller to the Project with this git remote URL, creating the Project if needed.
 ///
 /// Any form of the same remote URL resolves to one Project. Linking again is a no-op.
+/// Returns all of the Project's ADRs, Specs and Concepts, so a newly linked Project is complete
+/// without waiting for a Sync.
 #[utoipa::path(
     post,
     path = "/projects/link",
@@ -115,7 +123,7 @@ async fn list_projects(
     security(("google_id_token" = [])),
     request_body = LinkRequest,
     responses(
-        (status = 200, description = "The linked Project", body = LinkResponse),
+        (status = 200, description = "The linked Project with all its ADRs, Specs and Concepts", body = LinkResponse),
         (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
         (status = 403, description = "Email not verified or domain not allowed", body = ErrorResponse),
         (status = 422, description = "Invalid body or unrecognizable remote URL", body = ErrorResponse),
@@ -130,9 +138,13 @@ async fn link_project(
     let project = store::find_or_create_project(&state.db, &identifier).await?;
     store::ensure_link(&state.db, &user.email, project.id).await?;
     let adrs = adrs::list_for_project(&state.db, project.id).await?;
+    let specs = specs::list_for_project(&state.db, project.id).await?;
+    let concepts = concepts::list_for_project(&state.db, project.id).await?;
     Ok(Json(LinkResponse {
         project: project.into(),
         adrs: adrs.into_iter().map(AdrView::from).collect(),
+        specs: specs.into_iter().map(SpecView::from).collect(),
+        concepts: concepts.into_iter().map(ConceptView::from).collect(),
     }))
 }
 

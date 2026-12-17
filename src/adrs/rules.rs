@@ -53,7 +53,7 @@ fn check_update(stored: &super::model::AdrDoc, input: &AdrInput) -> Result<(), A
         });
     }
 
-    // Only a Pending ADR may have its narrative edited.
+    // Only a Pending ADR may have its narrative or Spec edited.
     if stored.status != Status::Pending
         && let Some(field) = locked_field_changed(stored, input)
     {
@@ -69,7 +69,7 @@ fn status_change_allowed(from: Status, to: Status) -> bool {
     }
 }
 
-/// Name of the first narrative field whose value differs from the stored ADR.
+/// Name of the first locked field (narrative or Spec) whose value differs from the stored ADR.
 fn locked_field_changed(stored: &super::model::AdrDoc, input: &AdrInput) -> Option<&'static str> {
     [
         ("title", stored.title != input.title),
@@ -86,6 +86,7 @@ fn locked_field_changed(stored: &super::model::AdrDoc, input: &AdrInput) -> Opti
             stored.alternate_decisions != input.alternate_decisions,
         ),
         ("consequences", stored.consequences != input.consequences),
+        ("spec", stored.spec != input.spec),
     ]
     .into_iter()
     .find_map(|(name, changed)| changed.then_some(name))

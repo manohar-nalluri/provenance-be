@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 const SAM: &str = "sam@example.com";
 const KIM: &str = "kim@example.com";
 const REMOTE: &str = "https://github.com/acme/widgets";
+const SPEC_ID: &str = "3fa9c2d1_Spec_004_storage";
+const OTHER_SPEC_ID: &str = "3fa9c2d1_Spec_005_new-storage";
 
 async fn link(app: &TestApp, email: &str, remote_url: &str) -> Value {
     let (status, body) = app
@@ -21,11 +23,43 @@ async fn link(app: &TestApp, email: &str, remote_url: &str) -> Value {
     body
 }
 
+/// A Project linked to `email`, holding the Specs and Concepts that `adr` cites.
 async fn linked_project(app: &TestApp, email: &str) -> String {
-    link(app, email, REMOTE).await["project"]["id"]
+    let project = link(app, email, REMOTE).await["project"]["id"]
         .as_str()
         .expect("id")
-        .to_owned()
+        .to_owned();
+    seed(app, email, &project).await;
+    project
+}
+
+/// Uploads the Specs and Concepts the ADRs in these tests cite.
+async fn seed(app: &TestApp, email: &str, project: &str) {
+    for spec_id in [SPEC_ID, OTHER_SPEC_ID] {
+        let (status, _) = app
+            .request(
+                Method::PUT,
+                &format!("/projects/{project}/specs/{spec_id}"),
+                Some(&token_for(email)),
+                Some(json!({ "title": spec_id, "content": "Body" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{spec_id}");
+    }
+    for (concept, aliases) in [
+        ("Storage", json!(["persistence layer"])),
+        ("Persistence", json!([])),
+    ] {
+        let (status, _) = app
+            .request(
+                Method::PUT,
+                &format!("/projects/{project}/concepts/{concept}"),
+                Some(&token_for(email)),
+                Some(json!({ "aliases": aliases })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{concept}");
+    }
 }
 
 fn adr(status: &str) -> Value {
@@ -37,9 +71,9 @@ fn adr(status: &str) -> Value {
         "alternate_decisions": "Postgres.",
         "consequences": "Operate a replica set.",
         "affects": ["src/db"],
-        "concepts": ["storage"],
+        "concepts": ["Storage"],
         "rules": ["no raw SQL"],
-        "spec": "specs/storage.md",
+        "spec": SPEC_ID,
     })
 }
 
@@ -86,7 +120,7 @@ async fn put_should_create_an_adr_and_return_it() {
     assert_eq!(body["status"], "pending");
     assert_eq!(body["title"], "Use MongoDB");
     assert_eq!(body["affects"], json!(["src/db"]));
-    assert_eq!(body["spec"], "specs/storage.md");
+    assert_eq!(body["spec"], SPEC_ID);
     assert_eq!(body["supersedes"], json!([]));
     assert_eq!(body["superseded_by"], Value::Null);
 }
@@ -170,6 +204,7 @@ async fn same_adr_id_should_work_in_different_projects() {
         .as_str()
         .expect("id")
         .to_owned();
+    seed(&app, SAM, &gadgets).await;
 
     let (first, _) = put(&app, SAM, &widgets, "Sam_ADR_001", adr("pending")).await;
     let (second, _) = put(&app, SAM, &gadgets, "Sam_ADR_001", adr("pending")).await;
@@ -195,7 +230,7 @@ async fn pending_adr_should_allow_editing_every_field() {
             json!({
                 "title": "T", "problem_statement": "P", "decisions_taken": "D",
                 "alternate_decisions": "A", "consequences": "C",
-                "affects": ["a"], "concepts": ["c"], "rules": ["r"], "spec": null,
+                "affects": ["a"], "concepts": ["Persistence"], "rules": ["r"], "spec": null,
             }),
         ),
     )
@@ -239,7 +274,7 @@ async fn pending_adr_should_be_rejectable() {
 }
 
 #[tokio::test]
-async fn accepted_adr_should_allow_editing_affects_concepts_rules_and_spec() {
+async fn accepted_adr_should_allow_editing_affects_concepts_and_rules() {
     let app = TestApp::spawn().await;
     let project = linked_project(&app, SAM).await;
     put(&app, SAM, &project, "Sam_ADR_001", adr("accepted")).await;
@@ -252,8 +287,8 @@ async fn accepted_adr_should_allow_editing_affects_concepts_rules_and_spec() {
         with(
             adr("accepted"),
             json!({
-                "affects": ["src/storage"], "concepts": ["persistence"],
-                "rules": ["use the driver"], "spec": "specs/new.md",
+                "affects": ["src/storage"], "concepts": ["Persistence"],
+                "rules": ["use the driver"],
             }),
         ),
     )
@@ -261,9 +296,8 @@ async fn accepted_adr_should_allow_editing_affects_concepts_rules_and_spec() {
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["affects"], json!(["src/storage"]));
-    assert_eq!(body["concepts"], json!(["persistence"]));
+    assert_eq!(body["concepts"], json!(["Persistence"]));
     assert_eq!(body["rules"], json!(["use the driver"]));
-    assert_eq!(body["spec"], "specs/new.md");
 }
 
 #[tokio::test]
@@ -523,4 +557,182 @@ async fn supersedes_should_reject_a_missing_target() {
 
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["error"]["code"], "invalid_supersede_target");
+}
+
+#[tokio::test]
+async fn spec_that_is_not_a_spec_id_should_return_422_invalid_spec_id() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+
+    let (status, body) = put(
+        &app,
+        SAM,
+        &project,
+        "Sam_ADR_001",
+        with(adr("pending"), json!({"spec": "specs/storage.md"})),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["code"], "invalid_spec_id");
+    assert!(adrs_via_link(&app, SAM).await.is_empty());
+}
+
+#[tokio::test]
+async fn spec_the_project_does_not_have_should_return_422_spec_not_found() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+
+    let (status, body) = put(
+        &app,
+        SAM,
+        &project,
+        "Sam_ADR_001",
+        with(
+            adr("pending"),
+            json!({"spec": "3fa9c2d1_Spec_999_never-uploaded"}),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["code"], "spec_not_found");
+    assert!(adrs_via_link(&app, SAM).await.is_empty());
+}
+
+#[tokio::test]
+async fn spec_of_another_project_should_return_422_spec_not_found() {
+    let app = TestApp::spawn().await;
+    let widgets = linked_project(&app, SAM).await;
+    let gadgets = link(&app, SAM, "https://github.com/acme/gadgets").await["project"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    app.request(
+        Method::PUT,
+        &format!("/projects/{gadgets}/specs/3fa9c2d1_Spec_007_gadgets-only"),
+        Some(&token_for(SAM)),
+        Some(json!({ "title": "Gadgets", "content": "Body" })),
+    )
+    .await;
+
+    let (status, body) = put(
+        &app,
+        SAM,
+        &widgets,
+        "Sam_ADR_001",
+        with(
+            adr("pending"),
+            json!({"spec": "3fa9c2d1_Spec_007_gadgets-only"}),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["code"], "spec_not_found");
+}
+
+#[tokio::test]
+async fn unknown_concepts_should_return_422_unknown_concept_listing_them() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+
+    let (status, body) = put(
+        &app,
+        SAM,
+        &project,
+        "Sam_ADR_001",
+        with(
+            adr("pending"),
+            json!({"concepts": ["Storage", "Billing", "tax rounding"]}),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["code"], "unknown_concept");
+    assert_eq!(
+        body["error"]["details"]["unknown"],
+        json!(["Billing", "tax rounding"])
+    );
+    assert!(adrs_via_link(&app, SAM).await.is_empty());
+}
+
+#[tokio::test]
+async fn concepts_should_be_stored_as_concept_names_without_duplicates() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+
+    let (status, body) = put(
+        &app,
+        SAM,
+        &project,
+        "Sam_ADR_001",
+        with(
+            adr("pending"),
+            json!({"concepts": ["Persistence  Layer", "persistence", "STORAGE"]}),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["concepts"], json!(["Storage", "Persistence"]));
+    assert_eq!(
+        adrs_via_link(&app, SAM).await[0]["concepts"],
+        json!(["Storage", "Persistence"])
+    );
+}
+
+#[tokio::test]
+async fn accepted_adr_should_reject_changes_to_its_spec() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    put(&app, SAM, &project, "Sam_ADR_001", adr("accepted")).await;
+
+    for spec in [json!(OTHER_SPEC_ID), Value::Null] {
+        let (status, body) = put(
+            &app,
+            SAM,
+            &project,
+            "Sam_ADR_001",
+            with(adr("accepted"), json!({ "spec": spec })),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{spec}");
+        assert_eq!(body["error"]["code"], "adr_locked_field", "{spec}");
+    }
+    assert_eq!(adrs_via_link(&app, SAM).await[0]["spec"], SPEC_ID);
+}
+
+#[tokio::test]
+async fn pending_adr_should_allow_changing_its_spec() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    put(&app, SAM, &project, "Sam_ADR_001", adr("pending")).await;
+
+    let (status, body) = put(
+        &app,
+        SAM,
+        &project,
+        "Sam_ADR_001",
+        with(adr("pending"), json!({ "spec": OTHER_SPEC_ID })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["spec"], OTHER_SPEC_ID);
+}
+
+#[tokio::test]
+async fn adr_without_a_spec_should_be_valid() {
+    let app = TestApp::spawn().await;
+    let project = linked_project(&app, SAM).await;
+    let mut body = adr("accepted");
+    body.as_object_mut().expect("object").remove("spec");
+
+    let (status, body) = put(&app, SAM, &project, "Sam_ADR_001", body).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["spec"], Value::Null);
 }

@@ -45,6 +45,37 @@ pub enum ApiError {
     InvalidSince(String),
     #[error("not a recognizable git remote URL (expected host/owner/repo): {0}")]
     InvalidRemoteUrl(String),
+    #[error(
+        "not a Spec ID (expected <8 lowercase hex>_Spec_<3+ digits>_<kebab-case name>, at most 200 characters): {0}"
+    )]
+    InvalidSpecId(String),
+    #[error("a Spec title must be 1-500 characters")]
+    InvalidSpecTitle,
+    #[error("a Spec's content must be 1 byte to 1 MiB")]
+    InvalidSpecContent,
+    #[error("the Spec does not exist in this Project")]
+    SpecNotFound,
+    /// An ADR cites a Spec the Project lacks: the request is invalid, so 422 rather than 404.
+    #[error("the ADR's `spec` names a Spec this Project does not have: {0}")]
+    CitedSpecNotFound(String),
+    #[error("a different Spec already has Spec ID `{0}`; Specs are never changed")]
+    SpecConflict(String),
+    #[error("invalid Concept name: {0}")]
+    InvalidConceptName(String),
+    #[error("invalid Alias: {0}")]
+    InvalidAlias(String),
+    #[error("a Concept may have at most {} Aliases", crate::concepts::MAX_ALIASES)]
+    TooManyAliases,
+    /// The Initial Upload checked the Alias limit, but a concurrent write used it up first.
+    #[error(
+        "a concurrent write took a Concept to {} Aliases; earlier writes of this request stay",
+        crate::concepts::MAX_ALIASES
+    )]
+    AliasLimitRaced,
+    #[error("`{key}` is already a name or Alias of the Concept `{concept}`")]
+    AliasTaken { key: String, concept: String },
+    #[error("not a Concept or Alias in this Project's Concept Glossary: {}", .0.join(", "))]
+    UnknownConcept(Vec<String>),
     #[error("internal error")]
     Internal(String),
 }
@@ -71,13 +102,23 @@ pub struct ErrorDetail {
     pub code: String,
     /// Human-readable explanation.
     pub message: String,
+    /// Machine-readable specifics, present only for some codes. `alias_taken`:
+    /// `{"key": "<normalized name or Alias>", "concept": "<display name of the owning Concept>"}`.
+    /// `unknown_concept`: `{"unknown": ["<tag as sent>", ...]}`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub details: Option<serde_json::Value>,
 }
 
 impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::RouteNotFound | Self::ProjectNotFound => StatusCode::NOT_FOUND,
-            Self::MissingToken | Self::InvalidToken | Self::TokenExpired => StatusCode::UNAUTHORIZED,
+            Self::RouteNotFound | Self::ProjectNotFound | Self::SpecNotFound => {
+                StatusCode::NOT_FOUND
+            }
+            Self::MissingToken | Self::InvalidToken | Self::TokenExpired => {
+                StatusCode::UNAUTHORIZED
+            }
             Self::EmailNotVerified | Self::DomainNotAllowed | Self::NotLinked => {
                 StatusCode::FORBIDDEN
             }
@@ -88,7 +129,18 @@ impl ApiError {
             | Self::InvalidSupersedeTarget(_)
             | Self::InvalidBody(_)
             | Self::InvalidSince(_)
-            | Self::InvalidRemoteUrl(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            | Self::InvalidRemoteUrl(_)
+            | Self::InvalidSpecId(_)
+            | Self::InvalidSpecTitle
+            | Self::InvalidSpecContent
+            | Self::CitedSpecNotFound(_)
+            | Self::InvalidConceptName(_)
+            | Self::InvalidAlias(_)
+            | Self::TooManyAliases
+            | Self::UnknownConcept(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::SpecConflict(_) | Self::AliasTaken { .. } | Self::AliasLimitRaced => {
+                StatusCode::CONFLICT
+            }
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -111,7 +163,31 @@ impl ApiError {
             Self::InvalidBody(_) => "invalid_body",
             Self::InvalidSince(_) => "invalid_since",
             Self::InvalidRemoteUrl(_) => "invalid_remote_url",
+            Self::InvalidSpecId(_) => "invalid_spec_id",
+            Self::InvalidSpecTitle => "invalid_spec_title",
+            Self::InvalidSpecContent => "invalid_spec_content",
+            Self::SpecNotFound | Self::CitedSpecNotFound(_) => "spec_not_found",
+            Self::SpecConflict(_) => "spec_conflict",
+            Self::InvalidConceptName(_) => "invalid_concept_name",
+            Self::InvalidAlias(_) => "invalid_alias",
+            Self::TooManyAliases => "too_many_aliases",
+            Self::AliasTaken { .. } => "alias_taken",
+            Self::AliasLimitRaced => "alias_limit_raced",
+            Self::UnknownConcept(_) => "unknown_concept",
             Self::Internal(_) => "internal_error",
+        }
+    }
+}
+
+impl ApiError {
+    /// Machine-readable specifics for the codes that have them.
+    pub fn details(&self) -> Option<serde_json::Value> {
+        match self {
+            Self::AliasTaken { key, concept } => {
+                Some(serde_json::json!({ "key": key, "concept": concept }))
+            }
+            Self::UnknownConcept(unknown) => Some(serde_json::json!({ "unknown": unknown })),
+            _ => None,
         }
     }
 }
@@ -126,6 +202,7 @@ impl IntoResponse for ApiError {
             error: ErrorDetail {
                 code: self.code().to_owned(),
                 message: self.to_string(),
+                details: self.details(),
             },
         };
         (self.status(), Json(body)).into_response()

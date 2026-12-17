@@ -1,8 +1,9 @@
-//! `POST /projects/{project}/adrs/bulk`: the Initial Upload (repo ADR 0003).
+//! The ADR part of the Initial Upload (repo ADR 0003); the endpoint lives in `crate::bulk`.
 //!
 //! The Mac app has already reconciled its local ADRs, so each one is stored exactly as sent,
 //! overwriting any ADR with the same ADR ID. No locked-field, status-transition or Supersede
-//! rules apply; only required fields and the Status value are validated.
+//! rules apply, and neither the Spec nor the Concept tags are checked; only required fields and the
+//! Status value are validated.
 //!
 //! Audit fields are server-owned, as in the single upsert: `created_by`/`updated_by` are not
 //! accepted from the client. `updated_by` is the caller and `updated_at` is fresh (so Sync
@@ -11,30 +12,18 @@
 
 use std::collections::HashSet;
 
-use axum::{
-    Json,
-    extract::{Path, State},
+use mongodb::{
+    Database,
+    bson::{self, oid::ObjectId},
 };
-use mongodb::bson;
 use serde::Deserialize;
 use utoipa::ToSchema;
-use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::{
     model::{AdrDoc, AdrView, Status},
     store,
 };
-use crate::{
-    auth::AuthUser,
-    error::{ApiError, ErrorResponse},
-    extract::ApiJson,
-    projects::require_linked_project,
-    state::AppState,
-};
-
-pub fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(bulk_upload))
-}
+use crate::error::ApiError;
 
 /// One ADR of the Initial Upload, including its ADR ID.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -55,11 +44,13 @@ pub struct BulkAdrInput {
     /// Files and folders this ADR governs, relative to the repo root.
     #[serde(default)]
     pub affects: Vec<String>,
+    /// Concept tags, stored as sent: not checked against the Concept Glossary.
     #[serde(default)]
     pub concepts: Vec<String>,
     #[serde(default)]
     pub rules: Vec<String>,
-    /// Repo-relative path or URL of the linked Spec.
+    /// Spec ID of the Spec this ADR came from, e.g. `3fa9c2d1_Spec_004_tax-rounding`.
+    /// Stored as sent: neither its format nor its existence is checked.
     #[serde(default)]
     pub spec: Option<String>,
     /// ADR IDs this ADR Supersedes, stored as sent.
@@ -70,39 +61,19 @@ pub struct BulkAdrInput {
     pub superseded_by: Option<String>,
 }
 
-/// Initial Upload: stores every ADR exactly as sent, overwriting by ADR ID.
+/// Stores every ADR exactly as sent, overwriting by ADR ID, in request order.
 ///
-/// No write rules apply (locked fields, Status transitions, Supersede targets). Only required
-/// fields and the Status value are validated; if any item is invalid nothing is stored.
-/// `created_by`, `updated_by` and the timestamps are set by the server.
-#[utoipa::path(
-    post,
-    path = "/projects/{project}/adrs/bulk",
-    tag = "adrs",
-    security(("google_id_token" = [])),
-    params(("project" = String, Path, description = "Server-generated Project ID")),
-    request_body = Vec<BulkAdrInput>,
-    responses(
-        (status = 200, description = "The stored ADRs, in request order", body = Vec<AdrView>),
-        (status = 401, description = "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)", body = ErrorResponse),
-        (status = 403, description = "Not linked to the Project (`not_linked`), email not verified or domain not allowed", body = ErrorResponse),
-        (status = 404, description = "Unknown Project (`project_not_found`)", body = ErrorResponse),
-        (status = 422, description = "Missing required field, invalid Status, empty or duplicate ADR ID (`invalid_body`); nothing is stored", body = ErrorResponse),
-    )
-)]
-async fn bulk_upload(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(project): Path<String>,
-    ApiJson(inputs): ApiJson<Vec<BulkAdrInput>>,
-) -> Result<Json<Vec<AdrView>>, ApiError> {
-    let project_id = require_linked_project(&state, &user, &project).await?;
-    validate(&inputs)?;
-
+/// Call `validate` first: this writes without checking.
+pub async fn store_all(
+    db: &Database,
+    project_id: ObjectId,
+    email: &str,
+    inputs: Vec<BulkAdrInput>,
+) -> Result<Vec<AdrView>, ApiError> {
     let now = bson::DateTime::now();
     let mut stored = Vec::with_capacity(inputs.len());
     for input in inputs {
-        let existing = store::find(&state.db, project_id, &input.adr_id).await?;
+        let existing = store::find(db, project_id, &input.adr_id).await?;
         let adr = AdrDoc {
             project_id,
             adr_id: input.adr_id,
@@ -120,19 +91,19 @@ async fn bulk_upload(
             superseded_by: input.superseded_by,
             created_by: existing
                 .as_ref()
-                .map_or_else(|| user.email.clone(), |a| a.created_by.clone()),
-            updated_by: user.email.clone(),
+                .map_or_else(|| email.to_owned(), |a| a.created_by.clone()),
+            updated_by: email.to_owned(),
             created_at: existing.as_ref().map_or(now, |a| a.created_at),
             updated_at: now,
         };
-        store::save(&state.db, &adr).await?;
+        store::save(db, &adr).await?;
         stored.push(adr.into());
     }
-    Ok(Json(stored))
+    Ok(stored)
 }
 
 /// Rejects the whole request before anything is written.
-fn validate(inputs: &[BulkAdrInput]) -> Result<(), ApiError> {
+pub fn validate(inputs: &[BulkAdrInput]) -> Result<(), ApiError> {
     let mut seen = HashSet::new();
     for (i, input) in inputs.iter().enumerate() {
         if input.adr_id.trim().is_empty() || input.adr_id.len() > 200 {
