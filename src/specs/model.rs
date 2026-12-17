@@ -5,7 +5,8 @@ use mongodb::bson::{self, oid::ObjectId};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// A Spec as stored in the `specs` collection. Never changed once created.
+/// A Spec as stored in the `specs` collection. Never changed once created, except by an
+/// Initial Upload overwriting it (repo ADR 0003).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpecDoc {
     pub project_id: ObjectId,
@@ -14,7 +15,8 @@ pub struct SpecDoc {
     pub content: String,
     pub created_by: String,
     pub created_at: bson::DateTime,
-    /// Always equals `created_at`; exists so Sync uses one cursor field for every collection.
+    /// Equals `created_at` unless an Initial Upload overwrote the Spec; exists so Sync uses one
+    /// cursor field for every collection.
     pub updated_at: bson::DateTime,
 }
 
@@ -32,7 +34,7 @@ pub struct SpecView {
     pub content: String,
     pub created_by: String,
     pub created_at: DateTime<Utc>,
-    /// Equals `created_at`: Specs are never changed.
+    /// Equals `created_at` unless an Initial Upload overwrote the Spec.
     pub updated_at: DateTime<Utc>,
 }
 

@@ -60,6 +60,30 @@ pub async fn insert_or_get(
     }
 }
 
+/// Stores the Spec, replacing the title and content of an existing Spec with the same Spec ID
+/// (Initial Upload only, per repo ADR 0003). A replaced Spec keeps its creator and `created_at`
+/// and gets a fresh `updated_at` so Sync delivers it; an identical Spec is left untouched.
+pub async fn overwrite(db: &Database, spec: &SpecDoc) -> Result<SpecDoc, mongodb::error::Error> {
+    let (mut stored, created) = insert_or_get(db, spec).await?;
+    if created || (stored.title == spec.title && stored.content == spec.content) {
+        return Ok(stored);
+    }
+    db.collection::<SpecDoc>(SPECS)
+        .update_one(
+            doc! { "project_id": spec.project_id, "spec_id": &spec.spec_id },
+            doc! { "$set": {
+                "title": &spec.title,
+                "content": &spec.content,
+                "updated_at": spec.updated_at,
+            } },
+        )
+        .await?;
+    stored.title.clone_from(&spec.title);
+    stored.content.clone_from(&spec.content);
+    stored.updated_at = spec.updated_at;
+    Ok(stored)
+}
+
 /// Every Spec of the Project, ordered by Spec ID.
 pub async fn list_for_project(
     db: &Database,

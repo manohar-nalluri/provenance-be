@@ -109,6 +109,11 @@ impl ConceptInput {
             aliases: normalized,
         })
     }
+
+    /// The normalized name followed by every distinct normalized Alias.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.name_key.as_str()).chain(self.aliases.iter().map(|(_, k)| k.as_str()))
+    }
 }
 
 fn check_length(key: &str) -> Result<(), String> {

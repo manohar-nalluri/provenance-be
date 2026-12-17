@@ -41,6 +41,20 @@ pub struct SpecInput {
     pub content: String,
 }
 
+/// Checks the Spec ID format and the title and content lengths; 422 on violation.
+pub fn validate(spec_id: &str, title: &str, content: &str) -> Result<(), ApiError> {
+    if !is_valid_spec_id(spec_id) {
+        return Err(ApiError::InvalidSpecId(spec_id.to_owned()));
+    }
+    if title.is_empty() || title.chars().count() > MAX_TITLE_CHARS {
+        return Err(ApiError::InvalidSpecTitle);
+    }
+    if content.is_empty() || content.len() > MAX_CONTENT_BYTES {
+        return Err(ApiError::InvalidSpecContent);
+    }
+    Ok(())
+}
+
 /// Uploads a Spec. Specs are never changed once created.
 #[utoipa::path(
     put,
@@ -69,15 +83,7 @@ async fn put_spec(
     ApiJson(input): ApiJson<SpecInput>,
 ) -> Result<(StatusCode, Json<SpecView>), ApiError> {
     let project_id = require_linked_project(&state, &user, &project).await?;
-    if !is_valid_spec_id(&spec_id) {
-        return Err(ApiError::InvalidSpecId(spec_id));
-    }
-    if input.title.is_empty() || input.title.chars().count() > MAX_TITLE_CHARS {
-        return Err(ApiError::InvalidSpecTitle);
-    }
-    if input.content.is_empty() || input.content.len() > MAX_CONTENT_BYTES {
-        return Err(ApiError::InvalidSpecContent);
-    }
+    validate(&spec_id, &input.title, &input.content)?;
     let now = bson::DateTime::now();
     let spec = SpecDoc {
         project_id,

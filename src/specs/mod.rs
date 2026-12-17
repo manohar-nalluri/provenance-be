@@ -10,9 +10,10 @@ mod model;
 mod spec_id;
 mod store;
 
+pub use handlers::validate;
 pub use model::{SpecDoc, SpecView};
 pub use spec_id::is_valid_spec_id;
-pub use store::{SPECS, ensure_indexes, list_for_project};
+pub use store::{SPECS, ensure_indexes, list_for_project, overwrite};
 
 use utoipa_axum::router::OpenApiRouter;
 

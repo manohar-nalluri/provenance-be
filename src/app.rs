@@ -18,7 +18,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
-    adrs, auth, concepts, error::route_not_found, health, openapi::ApiDoc, projects, specs,
+    adrs, auth, bulk, concepts, error::route_not_found, health, openapi::ApiDoc, projects, specs,
     state::AppState, sync,
 };
 
@@ -43,6 +43,7 @@ fn protected_routes() -> OpenApiRouter<AppState> {
         .merge(adrs::routes())
         .merge(specs::routes())
         .merge(concepts::routes())
+        .merge(bulk::routes())
         .merge(sync::routes())
         .route_layer(middleware::from_fn(auth::require_auth))
 }

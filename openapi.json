@@ -156,100 +156,6 @@
         ]
       }
     },
-    "/projects/{project}/adrs/bulk": {
-      "post": {
-        "tags": [
-          "adrs"
-        ],
-        "summary": "Initial Upload: stores every ADR exactly as sent, overwriting by ADR ID.",
-        "description": "No write rules apply (locked fields, Status transitions, Supersede targets). Only required\nfields and the Status value are validated; if any item is invalid nothing is stored.\n`created_by`, `updated_by` and the timestamps are set by the server.",
-        "operationId": "bulk_upload",
-        "parameters": [
-          {
-            "name": "project",
-            "in": "path",
-            "description": "Server-generated Project ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/BulkAdrInput"
-                }
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The stored ADRs, in request order",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AdrView"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Unknown Project (`project_not_found`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Missing required field, invalid Status, empty or duplicate ADR ID (`invalid_body`); nothing is stored",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "google_id_token": []
-          }
-        ]
-      }
-    },
     "/projects/{project}/adrs/{adr_id}": {
       "put": {
         "tags": [
@@ -331,6 +237,104 @@
           },
           "422": {
             "description": "Invalid body, initial status, status transition (`invalid_status_transition`), locked field (`adr_locked_field`), `superseded_by`, or Supersede target (`invalid_supersede_target`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "google_id_token": []
+          }
+        ]
+      }
+    },
+    "/projects/{project}/bulk": {
+      "post": {
+        "tags": [
+          "bulk"
+        ],
+        "summary": "Initial Upload: stores a Project's Specs, Concepts and ADRs in one request.",
+        "description": "The whole request is validated first; any failure is a 422 and nothing is stored. Then\nSpecs are written (overwriting by Spec ID), then Concepts (merged into the Concept with the\nsame normalized name), then ADRs (overwriting by ADR ID, exactly as sent). The client is\ntrusted: no ADR write rules apply, and an ADR's Spec and Concept tags are not checked.\nNot transactional: a 409 leaves the writes before it in place; every write is idempotent,\nso fix the request and resend it.",
+        "operationId": "bulk_upload",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "description": "Server-generated Project ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Everything was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired ID token (`missing_token`, `invalid_token`, `token_expired`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not linked to the Project (`not_linked`), email not verified or domain not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown Project (`project_not_found`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A Concept's name or Alias belongs to another Concept (`alias_taken`); Specs and Concepts written before it stay, no ADR is written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing is stored. Invalid body, empty or over-long ADR ID or title, or a Spec ID, ADR ID, Concept name or Alias repeated within the request (`invalid_body`); Spec ID (`invalid_spec_id`), title (`invalid_spec_title`) or content (`invalid_spec_content`); Concept name (`invalid_concept_name`) or Alias (`invalid_alias`) outside 1-100 characters after normalization, or more than 50 Aliases (`too_many_aliases`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1134,7 +1138,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Concept tags, stored as sent: not checked against the Concept Glossary."
           },
           "consequences": {
             "type": "string",
@@ -1159,7 +1164,7 @@
               "string",
               "null"
             ],
-            "description": "Repo-relative path or URL of the linked Spec."
+            "description": "The linked Spec, stored as sent: neither its format nor its existence is checked."
           },
           "status": {
             "$ref": "#/components/schemas/Status",
@@ -1181,6 +1186,107 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "BulkConceptInput": {
+        "type": "object",
+        "description": "One Concept of the Initial Upload.",
+        "required": [
+          "concept"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most 50, each 1-100 characters after normalization."
+          },
+          "concept": {
+            "type": "string",
+            "description": "Concept name, 1-100 characters after normalization.",
+            "example": "Tax Rounding"
+          }
+        }
+      },
+      "BulkRequest": {
+        "type": "object",
+        "description": "A Project's existing history. Every list may be omitted.",
+        "properties": {
+          "adrs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkAdrInput"
+            },
+            "description": "Written last, overwriting by ADR ID; ADR IDs unique within the request."
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkConceptInput"
+            },
+            "description": "Written second, each merged into the Concept with the same normalized name. No name or\nAlias may appear on two Concepts of the request."
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkSpecInput"
+            },
+            "description": "Written first, overwriting by Spec ID; Spec IDs unique within the request."
+          }
+        }
+      },
+      "BulkResponse": {
+        "type": "object",
+        "description": "What the Initial Upload stored, each list in request order.",
+        "required": [
+          "specs",
+          "concepts",
+          "adrs"
+        ],
+        "properties": {
+          "adrs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdrView"
+            }
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptView"
+            },
+            "description": "The stored Concepts, including Aliases they already had."
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecView"
+            }
+          }
+        }
+      },
+      "BulkSpecInput": {
+        "type": "object",
+        "description": "One Spec of the Initial Upload.",
+        "required": [
+          "spec_id",
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Markdown; 1 byte to 1 MiB."
+          },
+          "spec_id": {
+            "type": "string",
+            "description": "Spec ID minted by the Mac app, e.g. `3fa9c2d1_Spec_004_tax-rounding`."
+          },
+          "title": {
+            "type": "string",
+            "description": "1-500 characters."
           }
         }
       },
@@ -1409,7 +1515,7 @@
           "updated_at": {
             "type": "string",
             "format": "date-time",
-            "description": "Equals `created_at`: Specs are never changed."
+            "description": "Equals `created_at` unless an Initial Upload overwrote the Spec."
           }
         }
       },
